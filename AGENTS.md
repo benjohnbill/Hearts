@@ -23,3 +23,17 @@ Edit `docs/implementation/plan.src.html`. Pack it with the html-plan runtime (`p
 Commit and post only sanitized evidence: method, revision, counts, verdict and references. Keep raw logs, recordings, message and calendar content, account identifiers, credentials and other personal data in private storage outside the repository. Record each experiment in its Issue: the hypothesis and expected result before the run, then the result and verdict.
 
 Some references in the research documents are plain text. Those sources are the course research guides and personal notes, which stay in the team records and are not public.
+
+## Agent skills
+
+### Issue tracker
+
+Issues live in GitHub Issues for `benjohnbill/Hearts`, one Issue per plan item. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five default triage labels, each equal to its role name. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `GLOSSARY.md` and `docs/adr/` at the repository root. See `docs/agents/domain.md`.
