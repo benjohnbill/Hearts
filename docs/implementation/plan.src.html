@@ -1,0 +1,525 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent Implementation Plan</title>
+<link rel="stylesheet" href="htmlplan.css"><script src="htmlplan.js" defer></script>
+<style>
+body:has(doc-plan){--col:1024px;word-break:keep-all;overflow-wrap:break-word}
+body:has(doc-plan) header{margin-bottom:16px}body:has(doc-plan) h1{font-size:clamp(27px,4vw,40px);letter-spacing:-.035em;line-height:1.14}
+#map{font:430 14px/1.5 var(--sans);line-height:1.5;margin-bottom:36px}
+#map *{min-width:0}#map a{color:inherit;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--line)}#map a:hover{color:var(--accent)}
+#map button,#map input,#map select{border:1px solid var(--line);border-radius:7px;padding:8px 11px;background:var(--card);color:var(--ink);font:inherit;max-width:100%}#map button,#map select{cursor:pointer}
+#map button:hover,#map .chip:hover,#map .ticket:hover{background:var(--sunk)}#map :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#map #routes{display:flex;flex-wrap:wrap;border:1px solid var(--line);border-radius:8px;gap:8px 16px;margin:12px 0;padding:12px}#map #routes label{display:flex;gap:8px;align-items:center;cursor:pointer}#map #routes input{flex:none;width:16px;height:16px;margin:0;accent-color:var(--accent)}#map #services{margin:18px 0 0}#map #selection{font-weight:430;color:var(--ink-2)}
+#map .label,#map .id{font:550 12px/1.5 var(--mono);color:var(--ink-2)}#map .label{letter-spacing:.055em;text-transform:uppercase;display:block;margin:0 0 6px}#map .muted{color:var(--ink-2);font-size:13px}
+#map .hero,#map .explore{display:grid;grid-template-columns:minmax(0,1.86fr) minmax(240px,1fr);gap:24px;align-items:center}
+#map .paper{border-radius:10px;background:#fffdf7;overflow-x:auto;border:1px solid var(--line);padding:8px}#map img{display:block;width:100%;max-width:none;min-width:500px;height:auto;margin:0}
+#map .intro{display:grid;gap:14px}#map .intro strong{font-size:16px;line-height:1.4;display:block;margin-bottom:3px}#map .intro>div+div{border-top:1px solid var(--line);padding-top:12px}
+#map .toolbar,#map .row,#map .refs{display:flex;gap:8px;flex-wrap:wrap;align-items:center}#map .toolbar{margin:24px 0 14px;border-top:1px solid var(--line);padding-top:18px}#map input{flex:1 1 180px}#map .row{justify-content:space-between}
+#map .explore{grid-template-columns:minmax(270px, .82fr) minmax(0,1.4fr);align-items:start;gap:16px}#map .rail,#map .detail{border-radius:10px;border:1px solid var(--line);background:var(--card)}
+#map .railhead{padding:10px 14px;border-bottom:1px solid var(--line)}#map #tickets{max-height:600px;overflow:auto;overscroll-behavior:contain;scroll-padding:12px}
+#map .ticket{display:grid;grid-template-columns:34px 1fr auto;align-items:baseline;gap:8px;line-height:1.35;padding:11px 12px;border-bottom:1px solid var(--line-2);text-decoration:none}#map .ticket:last-child{border-bottom:none}#map .ticket[aria-current]{background:var(--accent-soft);box-shadow:inset 3px 0 var(--accent);color:var(--ink)}#map .ticket[aria-current] .id{font-weight:600}
+#map .detail{padding:18px;scroll-margin-top:12px}#map .heading{font:600 20px/1.25 var(--sans);letter-spacing:-.02em;margin:6px 0 14px}
+#map .split{border-top:1px solid var(--line-2);margin-top:12px;padding-top:12px}#map .chip{font:550 13px/1.5 var(--mono);padding:3px 7px;text-decoration:none;border-radius:5px;border:1px solid var(--line);display:inline-block;white-space:nowrap}
+#map .refs{gap:5px;margin:5px 0 8px}#map .oracle{display:grid;grid-template-columns:74px 1fr;gap:10px;margin-top:12px}#map .oracle b{font-weight:600;color:var(--ink-2)}
+#map code{font:430 12px/1.5 var(--mono);word-break:break-word;white-space:normal}#map details{padding:10px 0;border-top:1px solid var(--line);margin:10px 0 0}#map details:last-child{padding-bottom:0}#map summary{cursor:pointer;font-weight:550}#map details[open] summary{margin-bottom:8px}
+#map .notes{margin-top:20px}#map .notes div+div{margin-top:10px}#map .index{display:grid;grid-template-columns:44px minmax(140px,1fr) minmax(110px,.8fr);align-items:baseline;gap:10px;border-bottom:1px solid var(--line-2);padding:7px 0}
+#map .spec{font-size:12px;color:var(--ink-2);margin:12px 0 0}#map .callout{padding:10px 12px;border-left:3px solid var(--accent);background:var(--accent-soft);margin-top:12px}
+@media(max-width:760px){#map .hero,#map .explore{grid-template-columns:1fr;gap:12px}#map .intro{gap:10px}#map .intro>div+div{padding-top:10px}#map #tickets{max-height:206px}#map .detail{padding:14px}#map .oracle{grid-template-columns:1fr;gap:2px}#map .index{grid-template-columns:42px 1fr}#map .index>:last-child{grid-column:2}#map img{min-width:0}#map .paper{padding:0}#map .toolbar{gap:6px}#map .toolbar input{flex-basis:100%}}
+@media print{#map .toolbar,#map .rail,#map button{display:none}#map .explore{display:block}#map .index{break-inside:avoid}}
+@media(max-width:760px){
+  doc-code .c-body,doc-code .c-body *{white-space:pre-wrap;overflow-wrap:anywhere}
+  details.thread doc-quote>.nw-cbtn{right:4px}
+  #map .chip{padding:5px 7px}
+  #map .intro{font-size:14px}
+}
+</style>
+</head>
+<body>
+<header><h1>Building the Proactive Personal Agent</h1>
+<details class="thread"><summary>Why · 2 requests</summary>
+<doc-quote via="prompt" from="Product owner" lang="ko">좋아. 그러면 일단 전체 구현 계획과 의존성 그래프를 만들어볼래?</doc-quote>
+<doc-quote via="prompt" from="Product owner" lang="ko">웹 개발로 ts + react를 쓰는 것도 기본적으로 포함이지? 모바일과 별개로?</doc-quote>
+</details></header>
+<main>
+<div id="map">
+<div class="hero">
+<div class="paper"><img src="dependencies.svg" width="784" height="480" alt="Shared contracts open Memory, Calendar, native apps and the sandbox for more tasks. More tasks also need Memory, Calendar and device delivery. Device handoff needs Calendar and native apps. Build review collects Calendar, more tasks, devices and the desktop helpers."></div>
+<div class="intro">
+<div><span class="label">Proposed work · not progress</span><strong id="totals"></strong><span class="muted">Arrows point to dependent work. The picture omits indirect links and live tests. Use the IDs below for exact prerequisites.</span></div>
+<div><strong>Start with <a href="#detail" data-job="K00">K00</a>, then <a href="#detail" data-job="K01">K01</a>.</strong>Give iOS and Android separate slots immediately after K01. The receivers are ready then. Other independent work: <span id="first"></span>. <a href="#detail" data-job="V01">V01</a> is a document review with no prerequisite.</div>
+<div><strong>S00 starts at the API.</strong><a href="#detail" data-job="C04">C04</a> runs the first failing test. <a href="#detail" data-job="C11">C11</a> proves the effect without a web build. Add the browser test at <a href="#detail" data-job="C12">C12</a>. Replay S00–S04 at <a href="#detail" data-job="C10">C10</a>. <a href="#detail" data-job="C15">C15</a> adds web resume in parallel.</div>
+<div class="muted"><a href="#rules">Session rules</a> · <a href="#edges">All dependencies</a> · <a href="#experience">Behavior and tests</a></div>
+</div></div>
+<details id="services"><summary>Service prerequisites · <span id="selection"></span></summary>
+<div>Choose only the services for this run. The graph and JSON use the same selection. A selection never grants permission. Clear a service to omit it from the run, not from the product.</div>
+<fieldset id="routes"><legend>Example scope · not an approval</legend></fieldset>
+<div class="muted">A Google read needs V07. A model export also needs V08. A paid reservation needs V20. V11 needs one installed phone and V05 for a two-phone trial. Each live step still needs current evidence for its exact account, purpose, device and destination.</div>
+<div class="muted">If a check cannot run, file the reason in V15 now. V15 publishes gaps as soon as B08 lands. V23 audits the final register. A gap is never a pass. A missing result blocks use of that route only.</div>
+</details>
+<div class="toolbar" id="worklist"><input type="search" id="query" aria-label="Find a requirement, case, path or ticket" placeholder="Find S03, Q09, SwiftUI, Pickle…"><select id="group" aria-label="Work stream"><option value="">All work streams</option></select><select id="sort" aria-label="Order"><option value="rank">Dependency depth</option><option value="id">Work ID</option></select><button type="button" id="download">Save graph · JSON</button></div>
+<div class="row" style="margin:0 0 12px">
+<div><b>What if?</b> <span class="muted" id="simulation" aria-live="polite"></span></div>
+<div class="refs"><button type="button" id="ready" aria-pressed="false">Ready only</button><button type="button" id="reset">Reset preview</button></div>
+</div>
+<div class="explore">
+<div class="rail"><div class="row railhead"><span id="count" aria-live="polite"></span><span class="muted">Depth, not a phase</span></div><nav id="tickets" aria-label="Work items"></nav></div>
+<div class="detail" id="detail" aria-live="polite" aria-atomic="true"></div>
+</div>
+<div class="notes">
+<details id="rules"><summary>Session rules · from a local ID to a human merge</summary>
+<div><b>Source.</b> Use this proposal to prepare work. Read GLOSSARY.md, the applicable ADRs, PRD.md and SPEC.md first. Use the cited rows and the acceptance file. Stop on a conflict. Do not let the coding agent invent a rule.</div>
+<div><b>Tracker.</b> After approval, configure the product repository and tracker once. Use <code>to-tickets</code> to refine one outcome at a time. Map each ID to an Issue. Record direct blockers, owners and evidence there. Create blockers from <code>baseRequires</code> and from the <code>requiresWhen</code> entries of the selected services. Label V items as human evidence work, not agent work. Keep IDs stable if an Issue splits. Make each dependent wait for the required parts.</div>
+<div><b>Dispatch.</b> Use <code>implement-spec</code> for one small group of ready Issues. Do not run a second scheduler. Use a fresh coding agent and Git worktree per Issue. One agent owns shared contracts. A human names the reviewer and integrator before work starts. The letters A–D name expertise, not people.</div>
+<div><b>Branches.</b> Base each group on an accepted revision. Use <code>integrate/&lt;stream&gt;-&lt;batch&gt;</code> and <code>work/&lt;ID&gt;</code>. Within a group, wait for the integrated parent and its tests. Between groups, wait for the accepted common base. Land small groups often. Never wait for every item at one depth.</div>
+<div><b>Writes.</b> Reserve the listed boundaries, including tests. K00 owns repository configuration and includes each <code>compose/&lt;ID&gt;.yaml</code>. K01 owns core contracts and both receivers. K09 owns the remaining handoffs. Later work proposes <code>contracts/ext/&lt;ID&gt;</code> fragments for the contract owner. C00 owns the web entry, build, router and lockfile. N01 owns the iOS project, capabilities and usage keys. N02 owns the Android project, Gradle and the manifest. N01 and N02 pre-link the delivery, place, voice, work and library slots: local Swift packages on iOS and Gradle modules with merged manifests on Android. K03 finds every <code>server/**/module.py</code> and calls its <code>register(registry)</code>. Each feature builds in its own worktree without editing those files.</div>
+<div><b>Schema.</b> A server assignment adds migrations only in <code>server/migrations/&lt;ID&gt;</code> with a manifest that declares its table dependencies. K03 orders them. K10 sets the row security variables and the gate lock every table uses. Test a clean install and upgrade from the accepted base. Serialize changes to the same table through its owner.</div>
+<div><b>Test first.</b> Agree on the public behavior and evidence before the first test. Run one failing example against the interface. Add only the code that makes it pass. Repeat for the other outcome. Refactor on green. Run each affected build, receiver and caller with the same examples.</div>
+<div><b>Runner.</b> K00 must supply the proposed <code>make case ID=…</code> command. It resets the fixture, runs both cases and saves the version, inputs and sanitized evidence. It must fail on a missing case. Use the platform build tools for each client. No command here exists in the records repository.</div>
+<div><b>First sessions.</b> Reserve two coding agents, two reviewers and separate worktrees before K01 lands. Start N01 and N02 together immediately after K01. If resources are missing, report the blocker instead of changing the order. In other slots, start K09 and C00 after K01, then K02, K03, N03 and N04 after K09. Run V01 as a document review at any time.</div>
+<div><b>First public test.</b> C04 owns the first failing S00 API test with the K01 receiver. C11 proves the full change before C12 tests the web. Shell design and non-S00 tests can run earlier. C10 then repeats the integrated path. C15 adds web resume beside it. B08 reviews the whole local build.</div>
+<div><b>Monday.</b> Aim for the full B08 review on December 21, 2026. C10 proves the first path only. At the cutoff, report every remaining build item and every missing external result. Do not infer a delivery date from dependency depth.</div>
+<div><b>Review.</b> A separate reviewer compares the result with the expected record. A human inspects the surface and evidence, merges in dependency order and repeats the affected tests. Do not close an Issue on a branch name or an agent report. Keep external proof separate.</div>
+<div><b>Verdicts.</b> Close each V Issue as <code>verdict:pass</code>, <code>verdict:gap</code> or <code>verdict:fail</code>, with a verdict per route. A V Issue starts when its prerequisites are closed with any verdict. It runs live only for routes whose prerequisites passed, and records an inherited gap for the other routes without a live call. V02 runs after V01 under its own approval and cost bound. Every other live step needs V02 to pass. The long observations V10, V12, V13, V18 and V25 also need V16 to pass. V05 applies only to runs that use both phones. V23 starts when every prerequisite is closed and each gap is in V15.</div>
+<div><b>Public.</b> The product repository is public. Record each experiment in its Issue: the hypothesis and expected result before the run, then the result and verdict. Commit and post only sanitized evidence: method, revision, counts, verdict and references. Keep raw logs, recordings, message and calendar content, account identifiers and other personal data in private storage outside the repository.</div>
+<div><b>Resume.</b> Keep the Issue as the record. In a temporary handoff, give the date, Issue, ID, base and head SHA, worktree, last red or green, evidence, blockers and next test. On return, compare with the current Issue and base. Do not copy tokens, recordings or personal data.</div>
+</details>
+<details id="edges"><summary>All dependencies · direct predecessors only</summary><div class="muted">Read each row as “ID needs these IDs”. Select an ID for its inputs and tests. Depth counts edges from the root. It does not estimate time.</div><div id="edgeList"></div></details>
+<details id="trace"><summary>Coverage and source key</summary><div id="coverage"></div>
+<div>Use SPEC.md:29–51 for the stack. H01–H10 follow the row order in SPEC.md:68–79. F, S, E and Q use the IDs in SPEC.md:263–386. PRD IDs refer to PRD.md. Product names identify the supplemental cases at SPEC.md:310–316.</div>
+<div>Use <code>docs/research/2026-12-19-acceptance.md</code> for case variants, <code>docs/research/2026-12-19-integration.md</code> for choices 1–19 and <code>docs/research/2026-12-20-service-paths.md</code> for service limits. Use ADR 0006 for the baseline. An ID proves a planned link, not a result.</div>
+</details>
+</div></div>
+<doc-plan>
+<doc-claim id="experience"><p>The user sees one current Proposal after the meeting.</p>
+<doc-mock frame="none" w="410"><template><div lang="ko" style="padding:20px;background:#fffdf7;color:#1e1e1e;font:15px/1.6 system-ui;word-break:keep-all;overflow-wrap:break-word"><small>개인 계정 · 1월 11일 11:03</small><h3 style="margin:8px 0">내일 회의 시작이 16시로 바뀌었어요</h3><div data-ref="time">일정 14:00–15:00 → 제안 16:00–17:00</div><div>메일에는 시작 시각만 있어요. 기존 1시간을 유지했어요.</div><div data-ref="decision" style="margin-top:14px;font-weight:600">변경 내용 보기　 나중에　 이번만 거절</div></div></template><doc-pin ref="time" title="C03">The notice does not set the end time.</doc-pin><doc-pin ref="decision" title="C04">A view does not change the event.</doc-pin></doc-mock>
+<doc-claim><p>A late read blocks the decision until Memory catches up.</p>
+<doc-code lang="py" title="C02 · C03 · S02 · sketch"><script type="text/plain">if not required_read_ids <= applied_read_ids:
+    return wait_for_evidence()
+if current_start == announced_start:
+    return suppress()
+return propose_with_source_and_duration()</script></doc-code>
+<doc-note>Confirmed: test the API and independent receiver first. Add the web test before C10.</doc-note></doc-claim>
+<doc-claim><p>A new start time cancels the old approval.</p><doc-code lang="py" title="C07 · S03 · sketch"><script type="text/plain">show_last_page(start="17:00", end=None)
+assert web.question == "종료 시각을 알려 주세요."
+assert receiver.arrivals(old_approval) == 0</script></doc-code></doc-claim>
+</doc-claim>
+<doc-claim id="phones"><p>Both phones show the same Task and only one change.</p>
+<doc-mock frame="none" w="340"><template><div lang="ko" style="padding:20px;background:#f2f5ee;color:#192b20;font:15px/1.6 system-ui;word-break:keep-all;overflow-wrap:break-word"><small>내 일정 · 진행 기록</small><h3 data-ref="effect" style="margin:6px 0">16:00–17:00 반영 확인</h3><div>다른 기기에서 승인했어요.</div><div>일정 원본 열기</div></div></template><doc-pin ref="effect" title="D03">Count effects at the destination.</doc-pin></doc-mock>
+<doc-claim><p>The same revision binds both responses to one Task.</p><doc-code lang="py" title="N01 · N02 · D03 · sketch"><script type="text/plain">race(ios.approve(revision), android.approve(revision))
+assert (tasks, approvals_used, sends, effects) == (1, 1, 1, 1)</script></doc-code>
+<doc-note>Confirmed: start SwiftUI and Kotlin Compose in parallel after K01.</doc-note></doc-claim>
+<doc-claim><p>A missing wake does not authorize another device alert.</p><doc-code lang="py" title="D04 · sketch"><script type="text/plain">if not current_access or not current_revision:
+    return withdraw()
+if confirmed_failure and not alternate_used:
+    return try_designated_alternate_once()</script></doc-code></doc-claim>
+</doc-claim>
+<doc-claim id="private"><p>Sharing one preference keeps other conversations private.</p>
+<doc-mock frame="none" w="390"><template><div lang="ko" style="padding:20px;background:#fffdf7;color:#1e1e1e;font:15px/1.6 system-ui;word-break:keep-all;overflow-wrap:break-word"><b>공통 선호 · 오전 출발</b><div data-ref="scope">여행 비서 공유 해제　 취업 비서 유지</div><hr><div>취업 비서 · 확인 필요</div></div></template><doc-pin ref="scope" title="M02">Remove only the selected grant.</doc-pin></doc-mock>
+<doc-claim><p>A restored backup cannot open a deleted source.</p><doc-code lang="py" title="M04 · S06 · sketch"><script type="text/plain">restore_isolated(snapshot)
+assert denied_until_prevention_records_apply()
+assert search_and_old_links_exclude(deleted_source)</script></doc-code></doc-claim>
+</doc-claim>
+<doc-claim id="outputs"><p>The user can reopen results and stop unfinished work.</p>
+<doc-mock frame="none" w="400"><template><div lang="ko" style="padding:20px;background:#fffdf7;color:#1e1e1e;font:15px/1.6 system-ui;word-break:keep-all;overflow-wrap:break-word"><b>여행 공간 · 변경 내역</b><div>숙소 체크인 반영 · 확인서 열기</div><div data-ref="gap">항공편 확인 불가 · 마지막 조회 10:10</div><div style="margin-top:12px">남은 작업 중지　 문제 신고</div></div></template><doc-pin ref="gap" title="W13 · E04">The user sees the gap after restart.</doc-pin></doc-mock>
+<doc-claim><p>A lost reply never starts another write.</p><doc-code lang="py" title="C08 · C14 · S04 · sketch"><script type="text/plain">drop_reply_after_effect()
+restart_worker()
+assert receiver.effects(key) == 1
+assert recovery.used_reads_only(key)</script></doc-code></doc-claim>
+<doc-claim><p>A report can combine missed runs but not missed changes.</p><doc-code lang="py" title="W09 · S10 · sketch"><script type="text/plain">recover(missed_reports=3, missed_changes=2)
+assert combined_reports == 1
+assert new_changes == 0</script></doc-code></doc-claim>
+</doc-claim>
+<doc-claim id="proof"><p>The reviewer can separate local results from real service evidence.</p>
+<doc-mock frame="none" w="400"><template><div style="padding:20px;background:#fffdf7;color:#1e1e1e;font:15px/1.65 system-ui"><b>Sample proof record · no run</b><div>Local replay · no evidence</div><div data-ref="external">KR · personal account · iOS · unverified</div><div>Missing: permission and device log</div></div></template><doc-pin ref="external" title="V03">Do not count a list item as a push.</doc-pin></doc-mock>
+<doc-claim><p>Each route needs its own evidence.</p><doc-schema lang="ts" title="B08 · V15 · V23 · sketch"><script type="text/plain">type Verdict = {
+  route: string; step: string; revision: string;
+  environment: string; period: string; evidence: string[];
+  outcome: 'passed' | 'failed' | 'unverified';
+  missing: string[];
+};</script></doc-schema></doc-claim>
+</doc-claim>
+<doc-claim aux="shared"><p>All clients use the same contract examples.</p><doc-code lang="py" title="K01 · SPEC.md:48 · sketch"><script type="text/plain">for example in accepted_and_rejected_examples:
+    assert producer.encode(example) == example.payload
+    assert receiver.read(example.payload) == example.expected
+    assert old_client.refuses_unknown_requirements(example)</script></doc-code></doc-claim>
+<doc-claim aux="scope"><p>The plan does not grant access or authorize spending.</p><ul><li>Keep the full scope of all five products.</li><li>Do not publish team records or start a live service.</li><li>Do not treat Monday as a guarantee of live results.</li></ul></doc-claim>
+</doc-plan></main>
+<!-- Work IDs are local. Use one row per assignment: ID | needs | owners | path boundaries | SPEC lines | references | outcome | positive case | failure case. -->
+<script id="work" type="text/plain">
+K00||A B C D|Makefile compose.yaml tests/runner|29-51|PRD-01 Q09|Prepare the product worktree|In the approved local product repository, pin tools and supply make case ID=K00. Run an isolated offline example. Record its version and result. Pass compose.yaml and every compose/<ID>.yaml to Compose with -f from the Makefile. Let each case write tests/<ID>, contracts/ext/<ID> and its declared compose/<ID>.yaml. Give each worktree its own COMPOSE_PROJECT_NAME and free ports. Discover cases from tests/<ID>.|Fail on a missing case, undeclared path, secret or failed subprocess. Do not create a remote. Use no later fixture for this first test.
+V01||A D|proof/access|318-356|Q09 Q10 PRD-03|Record route prerequisites and preliminary costs|Without live calls, record country, account class, device, action, permission, confirmed funds and hard stop per route. Separate Korea personal and work from managed Workspace. Price two EC2 hosts, storage, traffic, probes and teardown over 28 and 30 days.|Do not start a resource here. Keep unknown costs off. Confirm credit expiry and isolation, USD 0 new cash, USD 8 shared within USD 20, and API credits up to USD 60. A cost alert is not a limit.
+K01|K00|A B C D|contracts/core tests/receiver|64-86|H03 H04 H06 H07 S03 Q09|Publish the core handoffs and both receivers|Version OpenAPI 3.1 and JSON Schema 2020-12. Define the shared envelope, IDs, grants, times, revisions, errors and the HTTP paths for C00, N01, N02, C04 and C14. Publish H03, H04, H06 and H07 with both example sets. Give H06 operation_key, operation_revision and intent as single_total or explicit_additional. Ship tests/receiver/client_api for client requests and tests/receiver/external_sink for provider effects. Start one instance per worktree.|Test each producer and old client. Accept additive fields. Reject an unknown entry in required_extensions. Include delayed, skipped and conflicting revisions. Change the major version for incompatible use. Later work adds contracts/ext/<ID> fragments for the contract owner to merge. No K02 process or credentials.
+C00|K01|A C|apps/web/shell apps/web/package.json apps/web/package-lock.json apps/web/tsconfig.json apps/web/vite.config.ts apps/web/index.html apps/web/router|29-51|H03 H04 H07 F15 F22 S03 PRD-01 Q16|Open the standalone PC web app|Own the TypeScript and React build, router, lockfile and accessible Korean shell. Render K01 status and S03 examples. Expose a route slot for each feature. No S00 web test yet.|Reject old approvals and unknown required semantics. Show a missing permission rather than an empty success. No mobile code or provider credentials in the browser.
+K09|K01|A B C D|contracts/handoffs|64-86|H01 H02 H05 H08 H09 H10 Q09|Publish the remaining handoffs|Publish H01, H02, H05, H08, H09 and H10 with both example sets on the K01 envelope. Give each H05 step operation_key, operation_revision and intent. Give H08 attempt_id. Add the desktop observation and delivery paths for N03, N04 and D04.|Test each producer and old client against K01. A Plan step with an external effect cannot omit operation_key. Reject cyclic depends_on. No K02 process or credentials.
+N01|K01|C D|apps/ios/calendar apps/ios/Agent.xcodeproj apps/ios/Info.plist apps/ios/Agent.entitlements apps/ios/bootstrap apps/ios/delivery apps/ios/place apps/ios/voice apps/ios/work apps/ios/library|29-51|H03 H04 H06 F15 F22 F24 F25 S03 Q16|Show and approve on iOS|Own the Xcode project, entitlements, capabilities and app entry. Build SwiftUI. Use K01 Korean examples for approval, account switch, stop, return and VoiceOver. Submit to a worktree-local K01 receiver without K02. Pre-link local Swift package slots for apps/ios/delivery, place, voice, work and library, each with an empty package and a FeatureRegistry entry. The feature ticket fills its slot without editing the project. Declare push, location, microphone and speech usage keys and the remote-notification background mode now. Apply state_revision monotonically from the K01 examples. Ownership of each slot passes to its feature ticket after N01 merges.|At 17:00 ask for the end and discard the 16:00 approval. Block required unknown semantics. Do not count a simulator as an installed phone.
+N02|K01|C D|apps/android/calendar apps/android/gradle apps/android/gradlew apps/android/gradlew.bat apps/android/settings.gradle.kts apps/android/build.gradle.kts apps/android/app apps/android/delivery apps/android/place apps/android/voice apps/android/work apps/android/library|29-51|H03 H04 H06 F15 F22 F24 F25 S03 Q16|Show and approve on Android|Own the Gradle build, wrapper, app module and AndroidManifest.xml. Build Kotlin and Jetpack Compose. Test approval, switch, stop, return and TalkBack. Record the same K01 receiver request without K02. Pre-include Gradle module slots for apps/android/delivery, place, voice, work and library with empty modules, merged manifests and a feature registration interface. The feature ticket fills its module without editing the build. Declare notification, location and microphone permissions and the FCM service slot now. Apply state_revision monotonically from the K01 examples. Ownership of each slot passes to its feature ticket after N02 merges.|At 17:00 ask for the end. Do not send old approval. Reject an unknown entry in required_extensions. Keep Android independent of the iOS implementation.
+K02|K09|A D|tests/replay tests/providers compose/K02.yaml|288-298|S01 S02 S03 S04 Q09 H10|Reset time and observe effects|Use the K01 receiver unchanged. Start synthetic providers in Compose. Reset to 2027-01-11 10:10 Asia/Seoul. Seed mail-2 r2 and cal-42 r7. Record attempts, arrivals and effects outside the product.|Inject delay, duplicate pages, response loss and crashes. A missing observation cannot count as zero effects. Give the product no evaluator history.
+K03|K09|B D|server/state server/migrations/index server/bootstrap server/pyproject.toml compose/K03.yaml|41-86|H05 H07 H08 H10 Q08 Q09|Keep state across worker loss|Start FastAPI, PostgreSQL and a separate worker. Commit state, revision and wake or delivery together. Claim with a short lock. Emit opaque traces. Find every server/**/module.py and call its register(registry) for routers, workers, AuthorityChecker policies, PushTransport adapters and delegation hooks. Order migrations by each server/migrations/<ID>/manifest depends_on and test empty and prior databases. Pin the SPEC stack packages.|Crash before commit. No partial wake survives. Reject stale assignments and cross-account reads with non-owner roles that cannot bypass row security.
+N03|K09|A D|apps/windows|318-330|F06 F27 F28 E07 S11 PRD-04 Q09|Observe a selected Windows surface|Use C# for installed functions. Show the window, account, active input and stop control. Flag a missing attachment in the selected draft only.|Switch window, account or target. Enter a sensitive field. On each change stop capture. No marker from other windows or automatic submission. With device-only consent send nothing to AWS.
+N04|K09|A D|apps/macos|318-330|F06 F27 F28 E07 S11 PRD-04 Q09|Observe a selected macOS surface|Use Swift for installed functions. Expose the selected scope and stop control. Detect the missing file without observing another window.|Withdraw permission or switch the input target. Stop capture and discard temporary content. A browser test cannot pass this case. With device-only consent send nothing to AWS.
+K10|K03|A B D|server/gates server/outbox|218-247|H06 H07 H08 H09 F08 F25 S05 Q09 Q14|Share the gate lock, row security and outbox|Lock in the order account, Task, operation. Stop, revocation and cancellation take the lock of their scope. Dispatch takes all three. Create the operation gate row when C05 persists the operation_key. Set requester_id, owner_id, account_id and agent_id with SET LOCAL for row security. Own the prevention record store outside the restore set and check it before reads, reindexing and sends. Each producer writes its record in the same transaction as its change: deletion by M04, unsharing by M02, revocation by K04, stop by K06 and possible send by C07. If the record write fails, the change does not commit. Provide a delivery outbox with a dedup key and a PushTransport interface: send returns accepted, confirmed_failure or unknown, and withdraw removes a visible alert.|Serialize stop and dispatch in one scope. If the stop commits first, refuse the dispatch. If the dispatch commits first, still commit the stop, keep the prior send and block every later attempt. A new table without row security fails its test. A non-owner role cannot bypass row security. Two owners on one account and agent cannot read each other's rows. Data with no Connected account stays isolated by owner. Deny when the prevention store is unreachable, uninitialized or locked for restore. An empty store denies nothing.
+K04|K10|A B|server/access|87-111|H09 F01 F08 F15 S07 PRD-01 PRD-05 Q09|Enforce each account grant at the API|Use Google OpenID Connect and separate OAuth grants. Start with headers and calendar reads. Ask separately for body access and at first write. Expose time zone, quiet hours, scopes and history. Accept one supplied item after refusal. Register AuthorityChecker policies. Separate collection, device-only processing, AWS processing, external model use and sharing for each data type, purpose and recipient. Write each revocation to the K10 prevention store.|Reject a work read under personal access. Revoke one session offline. Deny at use even if the notice arrives late. Never show tokens in a trace. A file name, transcript, extract or summary cannot bypass the original restriction.
+K05|K10|A D|server/cost|345-356|F34 S12 Q10 H05|Reserve the maximum before a call|Keep new cash at USD 0. Cap isolated API credits at USD 60 and other service funds at USD 20, including USD 8 shared. Divide personal cents down over 120 days of use. At the limit defer exploration and expensive generation first and keep funded Verification.|At 12 of 20 cents, admit only one of two 5-cent calls. Allow equality. Hold uncertain usage. Block unknown maxima, paid spillover and unconfirmed credit.
+K08|K10|A D|server/sandbox compose/K08.yaml|238-247|F27 F28 S09 S12 Q09|Isolate untrusted code and sites|Run untrusted code and sites in an environment per owner, agent, account and Task. Keep cookies, downloads and temporary files apart. Block credentials, internal networks and product storage.|Inject a cleanup failure and never reuse that environment. Reach the metadata endpoint, the database or another Task's download and get zero access.
+C01|K02 K04|A|server/google/read|87-111|H01 F01 F03 F04 S01 PRD-02 Q05|Read the permitted Google revisions|Use the official gwscli adapter first with synthetic responses. Read all pages, thread detail and author time zones. Reconcile duplicates, late updates and a 15-minute poll.|Test header-only access, deletion, 404, 410, empty pages with a token and missing fields. Report gaps. Do not execute quoted commands or follow an unapproved redirect. With body-only access, use no attachment marker.
+K06|K04|A D|server/control|194-247|H07 H09 F08 F29 F30 S05 S10 Q14 PRD-09|Stop work without the worker|Keep status, evidence, issue reports and a durable stop on the control API. Keep permitted reads available without execution funds. Preserve accepted results. Write the stop under the K10 gate lock. Write each stop to the K10 prevention store.|Without the worker, persist a stop and block queued dispatch on restart. Without durable control, acknowledge no stop. C07 tests the final send boundary.
+K07|K04|B C|server/evidence|113-139|H01 H02 F09 F12 S02 Q04|Return evidence for the requested time|Keep Claim, speaker, Provenance and Observed state separate. Return applied IDs, known_at, valid_at, conflicts and expiry. Use Task context only after delegation. End a knowledge_interval without keeping the deleted value. Keep per-agent field grants on one source revision.|With one read missing, do not infer agreement. A newer announcement never changes the observed calendar. Reject expired authority. Never fill a field from another agent's grant. Drop a late response after withdrawal.
+C02|C01 K07|B C|server/calendar/evidence|288-297|H01 H02 F03 F04 F12 F20 S02 Q04|Wait for the complete refresh|At 11:00 request r1 with m1 and e1. Wait for both at 11:03. Suppress if the user fixed the event at 10:50. Otherwise return the mismatch once.|At m1 and e0 wait. A failed read gives a gap, not suppression or a Proposal. An older duplicate cannot reverse the result.
+C13|C00 K05 K06|A C|apps/web/access apps/web/cost apps/web/control|87-111|F01 F08 F15 F34 S07 S10 S12 Q10 Q14|Show account access, usage and independent controls|Bind the shell to current grants, coverage, history, remaining funds, status, proof, reports and durable stop. Show quiet hours and the next check. Accept one supplied item. Test refusal without the S00 web run.|Keep read and direct edit routes after write denial. Show blocked or pending reads separately. Do not acknowledge a stop during control loss. Use K01 examples, not the S00 web replay.
+M01|K07|B|server/memory|113-139|F09 F10 F11 F12 S06 S09 PRD-05 Q04|Retrieve the right source and exception|Use exact IDs then scoped substring search. Return only permitted originals, corrections and intervals. Resolve confirmed namesakes. Restore the general preference after expiry. Never persist an inferred preference without confirmation. Store per-field dependencies. Two independent sources differ from two inputs to one sum. Keep an open-ended exception within its Task.|Ask about namesakes. Deny hints from another agent or account. Test paraphrases and conflicts on held-out queries before any index change. Without an answer about the period, keep the usual preference.
+C03|C02|C|server/calendar/decision|153-180|H03 F05 F17 F19 F20 S01 S02 PRD-02 PRD-06 Q01 Q11|Defer one useful Proposal|Wait through the meeting. Read again at 11:00. By 11:05 show January 12, 16:00–17:00 instead of 14:00–15:00. Explain the retained duration.|Suppress a resolved mismatch. Group duplicate notices. Do not show an early alert or infer an end from the notice.
+M02|M01|A B|server/sharing|113-151|H09 F13 F14 S06 E08 PRD-05 Q09|Change only the shared preference|Show affected accounts and agents. Share only the named preference. Update all allowed copies on correction. Remove one recipient without changing the others. Write each unsharing to the K10 prevention store.|Withdraw one grant during a read. Block the dependent preview and decision immediately. An independent source stays available.
+M03|M01 K02|A B|server/library compose/M03.yaml|87-151|F02 F10 F11 S07 S08 PRD-02 PRD-10 Q04 dots O14|Search supplied files without inbox access|Attach a photo, video, link or document to a topic. Find the original by date and person. Use permitted private S3 revisions with a local test adapter.|Name an unreadable attachment and keep the request. Stop search or withdraw access. Give no preview from an old link. Forwarding one message grants no inbox read.
+C04|C03|A C|server/responses|156-159|H04 F15 F21 F22 F24 S00 S05 PRD-01 PRD-02 Q15|Test S00 at the public API first|First run the failing S00 read through the public API and K01 receiver. Return the current change, evidence, cost, effects and limits. Expect zero writes on view. Add scoped response tests one at a time.|A view creates no Task. A stale response changes nothing. Reject once, defer and block a topic separately. Return no private title. No web build or browser in this test.
+M04|M02 M03 K06|B D|server/retention tests/restore|130-152|H09 F13 F14 S06 S07 Q09 Q13|Forget across backups and devices|Block reuse now. Target cleanup in 24 hours. Expire backups within seven days or sooner. Keep prevention outside restore. Separate 30 days after Task closure for proof from 30 days after deletion for content-free history. Write prevention records to the K10 store.|Restore an old snapshot. Deny reads, indexes and sends until current prevention records apply. No receipt access for support. Treat offline copies as unknown. Test that forgetting a correction never restores the superseded Claim. Delete the conversation behind one input of a sum and invalidate the total and its draft. With an independent direct record, recompute from it. A yes to a summary is not independent.
+C05|C04 K06|C D|server/delegation|190-205|H04 H05 F24 F25 S03 S05 PRD-08 Q09|Delegate once and preserve the goal|Compare open state and revision atomically. Bind one Task. Persist a dependency plan with expected proof and checkpoints. Continue independent eligible steps. Assign operation_key, operation_revision and intent to each effect step from the authorized instruction and intended effect. Reuse the key for the same request through a new conversation, agent or Task. Ask when the intended number of sends is unclear.|Race two accepts and return one Task. Refuse cyclic plans, unknown operations and stale approvals. Stop before dispatch gives zero sends.
+M05|M04|A B|server/lifecycle|87-151|H09 F08 F13 F14 S06 S07 PRD-05 PRD-10 Q13|Pause, disconnect or delete one agent|Preview effects. Pause new reads, alerts and execution. On removal clear exclusive Memory, transcripts and drafts. Show the deletion notice only for the applicable removal.|Keep an unrelated account active. Do not restore old links or approvers. Recheck authority before resume. A missing phone cannot open cached data.
+M06|M04|A B|server/google/retention tests/google_expiry|339-344|F13 F14 S06 S07 Q09 Q13|Expire covered Google data independently|Start a 45-day Task with a day-one Google Technical Information index. Use a controlled clock. Apply the independent 30-day maximum where applicable to every derivative. Keep only permitted proof under the shortest limit.|Extending the Task cannot reset this clock. Revoke or disconnect early and purge prohibited copies including backups. No retrieval, regeneration or disclosure after expiry. Test store by store.
+W01|M03 C04 C00|A C|server/discovery apps/web/brief|153-179|F17 F18 F19 S11 E03 PRD-02 PRD-06 Q01 Q02|Find useful private work|Separate discovery, direct instructions and monitoring. Detect the user's promise, a reply due after 24 hours, a confirmed urgent deadline, travel gaps and net savings.|Suppress answered mail, quotes and third-party promises. Retire candidate-only reads after seven days without evidence. No unsolicited send, purchase or enrollment.
+C06|C05 K05|C D|server/approval|206-225|H05 H06 F21 F22 F25 S00 S03 PRD-08 Q15|Bind approval to the exact change|Bind the exact before and after values, zone, recipients, rights, cost and side effects in the API response. Record delegation separately. Require both approval and current grants. Permit only the exact direct instruction. Bind the approval to the step's operation_key and operation_revision.|Permission alone, approval alone, praise and delegation produce no write. Invalidate at ten minutes or earlier loss of scope. Never carry approval across a changed value.
+D07|C05|C D|server/voice|141-150|F07 F16 E06 S05 Q16 Pickle P04|Preserve the goal across speech and text|Keep one Task. Replace three with four. Stop speech and collection on request. Retain a transcript by default. Play only a voice note the user chose to keep. Emit an H09 deletion event for derived Memory.|Delete audio alone, then the conversation. Keep the transcript only in the first case. Do not send, record calls or reuse the superseded number. B06 checks derived Memory with the clients. With transcript-only consent send zero audio. With device-only consent send nothing to AWS.
+W18|M05 C00|A B|apps/web/memory apps/web/library|113-151|F09 F10 F11 F12 S06 S09 Q04|Inspect Memory and the library on PC web|Show the original, speaker, active exception and search result. Find library items by date and person.|Show no private hint in search, archive or copies. Keep permitted independent evidence visible.
+W31|M05 C00|A B|apps/web/sharing apps/web/agents|113-151|F13 F14 S06 S07 PRD-05 Q13|Manage sharing and agents on PC web|Preview each affected agent. Distinguish unshare, forget, pause, disconnect and delete. Show pending cleanup, the toast and per-store progress.|Keep other grants and permitted independent evidence. Do not represent expired authentication as deletion.
+C07|C06|A D|server/google/change server/dispatch|218-246|H06 H07 F25 F31 S00 S03 Q09|Change only the current event|In one conditional transaction claim the operation_key and reserve cost. Recheck all sources, target, assignment and authority at dispatch. Serialize with stop. Persist the attempt before a possible effect. Permit 13:09:59 for a 13:00 approval with no earlier cutoff. Take the K10 gate lock with stop. Verify and claim the operation_key from H05 and H06. Never derive a key from a hash of target and arguments. Write each possible send to the K10 prevention store before the attempt.|At 13:10:00, earlier expiry, control loss or prior stop: no send. Inject mail-3 on the last page. Ask for the end at 17:00. Block an old decision, attendee change or missing correction link. Stop on 412. On HTTP 307 from A to B: A once, B never. Reject an incomplete attendee list. With notices approved, change only the target occurrence and infer no acceptance. Ask between two namesakes.
+D01|N01 C06|A C|apps/ios/delivery server/apns|318-336|H03 H04 F15 F24 S03 S07 Q03 Q16|Continue PC work on iOS|Use an opaque APNs background refresh through PushTransport. Fetch current access and revision before display, sound or vibration. Recheck on open. Show neutral text. Apply state_revision monotonically. Ignore an older revision. On a gap fetch current state and history.|Reject during delay or revoke the phone offline. Withdraw the stale alert. If the check fails, use the list, not a push success.
+D02|N02 C06|A C|apps/android/delivery server/fcm|318-336|H03 H04 F15 F24 S03 S07 Q03 Q16|Continue PC work on Android|Use an opaque FCM data message through PushTransport. Check before display and again on open. Return the result to the API and receiver. Apply state_revision monotonically. On a gap fetch current state and history.|Change accounts or reject during delay. Withhold all stale output. A missing wake is not proof of failure or delivery.
+D10|D07 C00|C D|apps/web/voice|141-150|F07 F16 E06 Q16|Correct speech on PC web|Show active capture and a keyboard stop. Change three to four in the same Task. Compare the accepted transcript with the receiver.|No save without consent. No capture after stop, wrong microphone permission or takeover. Do not use the old instruction.
+D11|D07 N01|C D|apps/ios/voice|141-150|F07 F16 E06 Q16|Correct speech on iOS|Test the same Task from text to voice and back with VoiceOver. Replace three with four and play only an explicitly saved note.|Revoke microphone access during speech. Stop collection immediately. A superseded value cannot reach the receiver.
+D12|D07 N02|C D|apps/android/voice|141-150|F07 F16 E06 Q16|Correct speech on Android|Test text, speech and return with TalkBack. Send only the correction for four. Keep the same Task and transcript.|Stop capture on revocation. No playback after audio deletion. The obsolete value creates no action.
+W02|M01 C06|B C|server/interpretation|318-344|H02 H05 F10 F21 Q04 Q09 Q10|Use rules before model output|Resolve known cases in code. Use the project OpenAI API adapter only for permitted interpretation or generation. Limit fields, retention and cost. Validate proposed arguments.|Ask about ambiguous identity. Block unapproved export, unclear retention or an unknown maximum. Model output cannot grant permission, extend expiry or run a tool. A file name, extract or summary cannot bypass a device-only or no-export rule.
+C08|C07|B D|server/verification|223-261|H07 H08 F29 F30 F31 F32 S04 S05 PRD-09 Q08 Q09|Recover without a second effect|Reconcile by permitted reads only. Distinguish no attempt, applied, terminal non-application and unknown. Keep goal, request, Actor and count separate. Allow a first attempt only if no earlier send remains possible and all checks still pass. At 13:11 verify a 13:09 send with read access after the approval expired.|Crash after reservation. Drop a reply before or after an effect. Keep an uncertain operation locked across Tasks. Never retry on timeout. After terminal non-application require fresh approval. Stop reads at the authorized limit.
+W07|W02 M04 C00 K08|B D|server/artifacts apps/web/artifacts|248-261|F02 F26 F32 E04 E05 PRD-10 Q15 dots O08|Reopen reports, tables and code by revision|Create and edit reports, tables and code. Store each revision with a link. Open each revision from its link. Compare content and required fields with the original. Run code only in K08.|Reject a description without a working output. Keep missing sources visible. Do not substitute an earlier revision or count unreadable files.
+W23|M04 C07|B C|tests/correction_forget|130-137|H02 F12 F13 F14 S03 S06 Q04 Q09 Q13|Forget the correction without restoring 16:00|Apply S03 then S06 in one run. Correct 16:00 to 17:00 and forget the correction. Without independent current evidence, report unknown now. A permitted known_at before correction can return 16:00.|Repeat immediately, after resync and after restoring an older backup. No 16:00 Proposal or 17:00 disclosure. Deny historical access after withdrawal. Preserve unrelated events.
+C09|C08|A D|server/restart|194-247|H07 H09 F29 F30 S05 S10 PRD-04 PRD-09 Q08 Q14|Resume only eligible steps|Close the app after one effect. Preserve checkpoints. Recheck locks, assignment, revocation, stop and possible sends before recovery. Reopen an incorrect closure with its history.|Stop before and after dispatch with the worker down: zero and one prior send respectively. Lose control after restart: no new send or false stop. Never revive a stopped step.
+C11|C08|A B C D|tests/api_calendar|288-298|S00 F22 F25 F32 Q09|Pass S00 through the API and receiver|Run only the API, worker, state store and synthetic providers. Add write scope and explicit approval. Match exactly one attempt, arrival and effect at the independent receiver and the Jan 12 16:00–17:00 source reread.|With neither grant nor approval, or only one, expect zero sends. With headers alone, expect no inferred start. Fail if a web build, browser or mobile app is necessary.
+C14|C08|B D|server/history tests/step_history|81-85|H07 H08 S04 F29 F31 Q08|Order results by step revision|Keep state_revision increasing for each Task and step across restarts and reassignment. Send t1 terminal failure at 7, t2 pending at 8, then success at 9. Keep each attempt in its own history.|Deliver 8 before 7 and repeat 8 after 9. A newer verified_at cannot overwrite t2. On 7 to 9 or two different records at 8, fetch current permitted state and history. Never resend.
+W03|C08 C00 K08|A D|server/browser apps/web/takeover|224-261|F27 F28 S09 E02 PRD-03 Q09 Q16|Return control for authentication|Use a temporary isolated browser only at an allowed site. Show account, site and controller. Stop input and observation before authentication. Recheck after explicit return. Use one K08 environment per Task.|Keep credentials out of records. For HTTP 307 after submission to A, observe one request to A and zero to B. Refuse unsafe routes before submission. Destroy the session. No input during takeover.
+W05|W01 C08|C D|server/shopping apps/web/shopping|288-307|F18 F21 F26 F32 S08 E01 PRD-02 Q06 Q15|Compare delivered prices without ordering|Rank KRW 48,000 before 45,000 plus 4,000. Remove stock and show 49,000. Treat restock monitoring as a separate delegation.|Unknown options, destination or costs do not prove a lowest price. Comparison creates no purchase, refund or subscription.
+W08|W07 M05|B D|server/artifact_access apps/web/viewer|113-151|F13 F14 S06 PRD-05 Q09 Q13 Grok G22|Keep shared results within current rights|Test two viewers on one URL. Use current rights for live data. Pin a public or group revision until the next explicit grant.|Remove private salary data from old links, previews and history after agent deletion. Block inseparable revisions. Do not claim to recall downloaded copies.
+W14|W01 C08|A D|server/channels apps/web/channels|206-216|F02 F25 F32 E03 PRD-08 Q09 dots O06 O10 O17 Duet U09|Keep messages on the right Task|Test permitted email and one-to-one text in each direction. Match replies to the Task. Separate private draft, provider draft and actual receipt. Allow an exact direct send only within scope.|Praise, a new recipient or copied instructions cannot send. Disconnect each channel and repeat. Mute affects alerts, not reads. Pause stops the scheduled check.
+W25|W01 W07|B C|server/draft_binding|153-170|F17 F25 E03 PRD-02 Q09 Q15|Bind the chosen private draft once|Keep private draft revisions with the opportunity_id. Opening or deferring creates no Task, Artifact or send. On delegation with v2 bind only v2 once as the Task Artifact and recheck evidence and grants.|Deliver the same acceptance twice and keep one Artifact. Delete the only evidence before delegation and the draft is invalid. A draft is neither approval nor dispatch.
+W28|W07|B D|server/media_artifacts apps/web/media|248-261|F26 F32 E05 Q15 dots O08|Reopen slides, images, audio and dashboards|Create and edit slides, images, audio and dashboards on the W07 revision store. Reopen each revision from its link and compare it with the original.|Reject a description without a working output. Do not substitute an earlier revision or count an unreadable file.
+B02|D10 C09|C D|server/calls apps/web/calls|206-216|F07 F16 F33 E06 S05 PRD-03 Q09 Q16 Pickle P21|Ask the corrected question by phone|Show party, number, purpose, cost and disclosure. Ask before every dial. Navigate the permitted menu for four people. Match the answer. Separate stop with confirmed hang-up from takeover.|Stop speech, input and collection on either path. No redial, enrollment or identity check. An inquiry cannot book. A script cannot pass as a call. On stop without a confirmed hang-up show the last state and how to end the call. Stop on refusal or a new commitment. Recording stays off and temporary audio is discarded.
+C12|C11 C13 C14|C D|apps/web/inbox apps/web/approval apps/web/result|171-179|H04 H06 H08 F15 F21 F22 F24 S00 Q15|Add the S00 web test before C10|Run the Korean web view against the proven API. List decisions, active work, deferred work and results. Show source, target, account, deadline, cost, reversibility and effects. Compare approval and results with the receiver.|A view or praise grants nothing. Defer, reject and block independently. Withdraw old cards on correction. Give private work only agent and status. No web S00 test before C11.
+D04|C09 C00|A C|server/delivery apps/web/alerts|171-179|F05 F19 F20 F24 S01 S11 PRD-06 Q01 Q03|Limit interruptions across all agents|Use the K01 delivery examples. Choose one phone. Cap ordinary alerts at three per local day. Try one alternate after confirmed failure only. Recheck once 15 minutes before the deadline if eligible. Write each decision to the K10 outbox for the APNs and FCM adapters.|User deferral wins even for urgency. Test quiet hours, no phone, unknown delivery, duplicate signals, late wake and expiry. No repeat inside the final window. Interrupt a meeting only for a confirmed urgent deadline. With an unknown end recheck after 15 minutes. Warn before saving a deferral at or after the deadline. A quiet-hours exception needs both user and device permission.
+D05|C09 C00|A D|server/device apps/web/device|224-247|H07 F06 F27 F28 F30 S09 S10 S11 E07 PRD-04 Q16|Wait for the right User device|Show who controls the device. Distinguish lock, sleep and unknown connection. Continue permitted remote steps only. Resume a selected window after return. Process screen and file content only where the K04 policy allows it.|Do not copy a local file to cloud execution or read an unrelated window. Suppress a missing-file notice after manual correction. Respect prior stop. With device-only consent, AWS and the model receive zero file names, transcripts, extracts or summaries.
+V02|V01 C09 M04 K08|A B D|proof/infrastructure|318-330|S06 S10 S12 Q08 Q09 Q13 Q14|Test independent hosts|Before an approved test, bound hours and shutdown cost. Keep EC2 control and PostgreSQL separate from EC2 workers. Test private S3 and isolated restore. Capture stop, status, proof and report during worker loss. Verify K08 isolation on the real hosts. A failed cleanup blocks reuse.|Test provider and control outage separately. No dispatch or false stop without control. No restored access before the prevention record. Tear down within the bound.
+W04|W03 M03|B D|server/submission apps/web/submission|248-261|F10 F22 F25 F26 F32 S09 E02 PRD-08 Q06 Q15|Match the receipt to this application|Draft from permitted files. After login show the changed attachment and recipient. Ask again. Complete only on a matching round, destination, file and receipt.|A previous receipt or a delayed number stays pending. Do not resubmit. Attribute a manual submission to the user.
+W06|W05|C D|server/transactions apps/web/payment|206-261|F25 F31 F32 S08 E01 PRD-08 PRD-09 Q09 Q15|Confirm every payment and refund|Show merchant, items, quantity, address, fees, shipping, method and final terms before each payment. Compare order, debit and refund against their own sources.|An explicit order or saved card is not approval. Price changes require a new decision. A refund request is not a credit. Never repeat an uncertain charge.
+W09|C09 W07|A C|server/routines apps/web/routines|181-189|F23 F29 F30 S10 E05 PRD-07 Q12|Keep a weekly report at 09:00|Register only after acceptance. Show time zone, holiday, end and next run. Compile last week's open items once. Combine three missed valid reports once. Skip two missed changes. Support time, change and event triggers. Require an end time and a per-run approval for external changes.|Test skip, pause, expiry, stop and rollback. No catch-up writes. Change the read method only if source, time, frequency and cost stay equal. Honor undo.
+W10|W02 C09 C00|C D|server/skills apps/web/skills|181-189|F18 F23 F25 E07 S05 PRD-10 Q09 Grok G19 G20|Teach a Skill and run it again|Save a successful Task or record a demonstration. Edit steps, inputs, exceptions and approval points. Run a new Task with different data. Stop at the current approval step.|Recording stops on request. Saving creates no run or Routine. A template copies no grants. After a stop, restart sends nothing.
+W11|M05 C09 C00|B C D|server/teams apps/web/teams|194-205|H09 F13 F24 F30 F33 S05 E08 PRD-05 PRD-10 Q09 Grok G08 G09 G10|Share an agent without sharing private history|Compare fresh creation and group use. W26 owns template copy. Assign owner and approver. Hand over a Task. Preserve private conversations. Apply requester, data-owner and approver stops separately.|Stop dependent work only for a scoped withdrawal. Stop all preparation for requester cancellation. Never transfer old approval or expose a private title.
+W13|W07 C09|B D|server/travel apps/web/travel|288-307|F26 F29 F32 S10 E04 PRD-04 Q08 Q15 Muse M10 M12 M13|Keep a travel space current|Build an editable space from saved items and confirmations. After app closure update only the correct lodging. Reopen and compare prices, cancellation terms and revisions. Expose a layout patch API and a widget slot. Look up travel time from permitted sources on the server.|When flight access fails, mark the gap. Do not change a booking through a layout edit or replay a prior effect.
+W17|W02 C09 C00|A D|server/providers apps/web/coverage|318-344|F08 F29 F31 F34 S12 PRD-03 Q08 Q10|Replace a tool without extra authority|Separate read, change and evidence routes per provider. Show coverage, skipped work, spend and next eligible time. Roll back after partial progress with the same history. Hand a provider confirmation to a trusted user surface. Recheck approval, arguments and time. Use S04 if the call could already have taken effect.|Block added rights, hidden retries and automatic tool switching. Fail closed if a provider asks for confirmation. Never let a model accept it. Do not replay missed changes when funds return.
+W21|W14 C14|C D|server/message_intent tests/message_replay|223-237|H07 H08 F25 F31 S04 E03 PRD-08 PRD-09 Q08 Q09|Separate a correction from one more send|Drop the reply to v1. For one message total, keep the same operation_key across agents and Tasks. After terminal non-application require new approval for v2. An explicit additional copy uses a different key. Count two arrivals if both succeed.|While v1 is unknown, send no replacement even with new approval. If v1 arrives late, suppress v2. A separate additional send never unlocks v1. Ask about ambiguous intent without disclosing private details.
+W29|W14 K08|B D|server/dev_sessions apps/web/dev|310-316|F26 F32 Q06 Q15 Duet U14|Match a development session result|Match project, base revision, returned change and test output for the delegated session. Run untrusted code only in K08.|Reject a stale branch or unrelated tests. A session ID is not completion.
+B01|D10 W13|B C|tests/travel_voice apps/web/travel_voice|310-316|F07 F16 E04 Q15 Q16 Muse M10 M12 M13|Edit the travel space by voice|Add working travel-time lookup beside the lodging by voice. Reopen the saved layout. Compare values with permitted sources.|A static document fails. No change to the reservation. Keep the previous layout after a denied command.
+C10|C12 C09|A B C D|tests/calendar|288-298|S00 S01 S02 S03 S04 Q08 Q09 Q11|Prove the integrated PC web path|Run S00–S04 from reset three times each. Compare the Korean surface, receiver and independent source history. Then vary all four S04 outcomes.|Match each denial to a permitted run. Fail on early display, stale writes, claimed effects without proof or an extra attempt. Never infer live rates.
+C15|C12 C09|C D|apps/web/resume|194-205|H07 H09 F29 F30 S05 S10 Q12|Resume eligible work on PC web|Show checkpoints, stopped steps and the next eligible step from C09. Resume only after an explicit return. Reopen an incorrect closure with its history.|Never revive a stopped step or resend on resume. Show an unknown outcome as unknown. Hide a revoked agent's work.
+D06|D04|A C|server/place|181-189|F23 S10 S11 PRD-07 Q12 Q16 Muse M08|Track one place entry at the server|Use authorized entry events and the designated phone. Alert on entry. Rearm only after exit and explicit repeat consent. Use synthetic events until the device checks.|No repeat inside. Without a phone use one list item. After refusal, expiry or revocation collect nothing. A clock reminder cannot pass.
+V06|V02 D05 N03 N04|A D|proof/desktop|318-330|S09 S10 S11 E07 Q09 Q16|Test both installed PC helpers|On Windows and macOS separately, change windows, accounts and control. Measure actual collection boundaries, stop, lock, wake and cleanup.|Sensitive fields and other surfaces leave no trace. Do not infer one operating system from the other. Use PC web without either installation too.
+V16|V02|A D|proof/funding|345-356|Q10 Q14|Fund the full observation window|Before a long run, record verified regional rates and grant expiry for both EC2 hosts, private storage, traffic, probes, failure recovery and teardown. Sum the commitments of V02, V10, V11, V12, V13, V14, V18, V24 and V25 within USD 20 including USD 8 shared. When the model route is selected, check the USD 60 API pool and the per-user daily limits too. Document each funded cutoff and automatic shutdown. For V18 either fund day 31 to 45 or record that gap now.|Block a run when its window cannot fit the confirmed allowance. Include outstanding commitments. No transfer between pools or new cash.
+V19|V02 W04|A D|proof/submission|248-261|S09 E02 Q06 Q09 Q15|Qualify submission and takeover|On a permitted test destination, match receipt, round, file, identity and control holder. Compare the current submission with the approved revision.|Stop for authentication. No capture of secrets. A delayed or earlier receipt is not an instruction to resubmit.
+V20|V02 W06|A D|proof/payment|248-261|S08 E01 Q06 Q09 Q15|Qualify each charge and refund step|Use only a separately approved and funded route. Compare the current order, amount, debit and refund with the corresponding records. Keep sandbox evidence separate.|A test charge is not proof of purchase. A refund request is not a credit. If actual spending lacks authorization, record a gap and make no charge.
+V21|V02 B02|A D|proof/phone|248-261|F33 E06 Q06 Q09 Q16|Qualify the calling route|Check country, recipient consent, costs, answer, menu, interruption and handoff on an authorized call. Compare actual termination with the stop request.|A transcript or another region cannot prove the call. No redial, enrollment, recording or new commitment without the applicable permission.
+W12|W11|A D|server/contact apps/web/contact|263-286|F10 F33 E08 PRD-05 Q09 Pickle P17 P18|Limit contact to mutual registration|Keep a one-sided request pending. After mutual registration disclose only availability at 16:00 within the authorized scope. By default forward requests only. Ask before adding participants or making a new commitment.|Give no title, extra times or other person's data. Blocked or unregistered agents cannot use prior messages to reply.
+W15|W14 W07 W11|B D|server/work apps/web/work|310-316|F26 F32 PRD-10 Q06 Q15 Duet U08 U09 U10|Finish the correct team request|Reopen a mistaken closure. Prepare an overdue-customer draft from matching records. Bind an authorized team post to work.|Reject an unauthorized post or stale records. Keep the reopened history. A draft is not a send.
+W16|W11|B C|server/persona apps/web/space|310-316|PRD-10 Q16 Pickle P04 P05 P20 P21|Keep each agent recognizable|Persist the chosen name, tone, voice and avatar. Reopen the map. Observe movement, activity and a meeting from both participants.|Appearance alone cannot pass. Restrict the space and keep ordinary Tasks available. Do not share private work on the map.
+W19|W01 W11|A B C|server/grouping tests/agent_privacy|156-170|H02 H03 F17 F19 F24 S11 PRD-02 PRD-05 Q01 Q09|Present one Proposal without leaking evidence|Give two agents separate private threads about the same calendar change. Match user, account, work and revision by authorized shared identifiers only. Pick one eligible presenter. Revise one candidate on correction. Use the K10 dedup key so a duplicate signal produces no second alert.|Send no private Claim across agents. With uncertain identity ask before merging. Never revive a resolved decision on duplicate delivery. Inspect both agents and the notification record.
+W20|W11 W14|A B D|server/shared_send tests/disclosure|93-98|H06 H09 F25 F33 S05 E08 PRD-05 PRD-08 Q09|Require both permissions for a shared send|Use the shared account. Require the data owner's disclosure grant and the designated approver for the exact Action. Recheck each field, recipient and channel at dispatch. Deliver only availability at 16:00 once.|Remove each permission in turn, substitute an administrator, add a recipient or revoke at dispatch. Expect zero sends and no private fields in previews, redirects or retries.
+W22|W03 W13 W06|C D|server/booking apps/web/booking|211-215|F21 F22 F25 F26 F31 F32 S04 S08 PRD-03 PRD-08 PRD-09 Q06 Q09 Q15|Confirm a separate reservation|After explicit delegation show venue, party, date, time zone, price, cancellation terms and effects. Require final approval. Match the issuer confirmation to the current reservation and reopen it. Treat payment as a separate Action under W06.|Availability, a call, an old confirmation or a layout edit is not a booking. Changed terms need approval again. Hold uncertain requests without resubmission. Cancellation needs its own instruction.
+W24|C12 M06 W11|B D|server/proof_access apps/web/proof|141-153|H08 H09 S06 S07 Q09 Q13|Show who can read each proof and when it expires|For each approval or result record show the authorized viewers and the deletion due time. Only the personal owner or authorized shared owner and the current designated approver can read it. Before Task closure show the rule and any earlier source limit. Update on closure, reassignment, withdrawal or a shorter source limit. Keep deletion history without content for 30 days after deletion. Only the owner and a designated support person with consent for that inquiry can read it.|Support never reads approval or result proof or a receipt, even with inquiry consent. Invent no date. After access loss deny the old link. A new approver sees no original. Consent for inquiry A does not cover B and ends at withdrawal. After 30 days nobody, including the owner, can read that deletion history.
+W26|W09 W10 W11|A C|server/templates apps/web/templates|181-189|F18 F23 E05 PRD-10 Q09 Grok G08 G19|Copy an agent template without private bindings|Copy only released settings, Skill instructions and inactive Routine definitions. Require new bindings and acceptance before use.|Remove accounts, private arguments, credentials, history, devices and grants. Run nothing before acceptance. An edit to the copy leaves the original unchanged.
+W27|W05 W09 D04|C D|server/restock apps/web/restock|288-307|F18 F23 S08 E01 PRD-07 Q09 Q12|Track a requested restock until Friday|Only after a separate request, watch the same product option until Friday. Alert once on restock through D04.|After the period send zero alerts. Place zero orders. Another option or a price change is not a restock.
+W30|W14 W11|B D|server/meetings apps/web/meetings|310-316|F26 F32 Q06 Q15 Duet U20|Attend and summarize a permitted meeting|Join only with permission. Keep attendance, permitted notes and the summary as separate results.|An invitation alone permits no attendance, notes or recording. Recording stays off by default.
+B09|D01 C15|A C D|apps/ios/work|318-336|F29 F30 S07 S10 Q16|Resume private work in SwiftUI|Open the current list. Stop, return and resume against the PC web result. Show step history in revision order.|Revoke the session and switch accounts during an offline interval. Never resume input on an implicit return or use an expired grant.
+B10|D02 C15|A C D|apps/android/work|318-336|F29 F30 S07 S10 Q16|Resume private work in Compose|Open the Android list. Stop, return and resume against the PC web result. Show step history in revision order.|Revoke the session and switch accounts during an offline interval. Never use a previous session to resume an external change.
+D03|D01 D02 C10|C D|tests/race|333-337|F24 F25 F31 S03 S05 S07 Q09|Race both approvals against one receiver|Run PC to each client separately. Race both on the same revision. Expect one Task, one consumed approval, one send and one effect. Reconcile all views.|Test denials, account switch, stop, correction and offline revocation. Replay step revisions 8, 7, 9, 8 and a gap on the phones. Compare both histories with PC. Never revive a stale decision.
+D08|D01 D06|A C|apps/ios/place|181-189|F23 S11 Q12 Q16 Muse M08|Handle location on iOS|Ask for device location separately. Show the destination before consent. Test entry, inside samples, exit and accepted re-entry on iOS.|After denial, withdrawal or expiry collect nothing. No active phone means one list item and no alert. Do not use Android evidence.
+D09|D02 D06|A C|apps/android/place|181-189|F23 S11 Q12 Q16 Muse M08|Handle location on Android|Use the Android permission flow. Show the destination. Test entry, inside samples, exit and accepted re-entry against the shared examples.|With no designated phone, update the list only. On denial, expiry or revocation stop collection. A clock reminder cannot pass.
+V07|V02 C10 W17 M05 M06|A B D|proof/google|333-344|S00 S03 S06 S07 S12 Q05 Q09 Q13|Qualify the Google reference route|Test gwscli first. Compare permitted Workspace MCP and REST routes. Record Korea personal, work and managed Workspace results separately. Test grants, every page, confirmations, retries, If-Match, 412 and the applicable retention policy. Check the Google rollout and Workspace AI Tools Addendum for the actual use and date, including the external-agent requirement from 2027-02-01. Bind each processing to an active user-authorized purpose.|Inject an attendee after the read. Deny unsafe writes. Missing managed access leaves that route unverified. Require applicable scope review and independent assessment before public Gmail. Use V18 for actual expiry. Assume no internal-use exception. A connection or internal Task ID does not prove purpose. On MCP, gmail.metadata is not sufficient and a write route without If-Match proof stays blocked. Report the internal test-account verdict separately from public Gmail.
+V17|V02 W22 payment:V20|C D|proof/booking|248-261|F32 Q06 Q09 Q15 PRD-03|Qualify reservation confirmation|Only after separate authority and a bounded test route, match the confirmed venue, date, party and time at the destination. Distinguish inquiry, handoff, approval, booking and cancellation.|No inferred booking from availability. Block stale or conflicting terms. If payment is necessary, require a qualified payment route and new approval. No real purchase from this plan.
+V22|V02 W29 W30|A D|proof/work|310-316|F26 F32 Q06 Q09 Q15|Qualify meeting and development results|For each permitted route, match meeting attendance, authorized notes and summary, or the repository, base revision, returned change and associated tests. Keep separate verdicts.|Joining a meeting does not grant recording rights. A session ID or unrelated tests cannot prove completion.
+B03|D08 D09 D05 W19 W09 W10 N03 N04|A C|tests/opportunities|357-381|S11 E03 E05 E07 Q01 Q02 Q03 Q12|Score alerts against a separate day log|Compare each agent and both phones to the day log. Include silence and misses. Target 80% ordinary and 95% urgent timely recall. Require one presenter without private evidence transfer. Score useful ratings and coverage separately at 80% each.|Count device disturbances, daily mean at most 0.2 and forbidden alerts zero. Never call silence success. Separate resumes at 95% from eligible Routine runs at 99%. A local score is not a live pass.
+B04|W04 W08 W12 W15 W16 D03 W18 W20 W21 W22 W23 W24 W25 W26 W27 W28 W29 W30 W31|B D|tests/goals|365-381|S06 S07 S08 S09 E01 E02 E08 Q04 Q06 Q07 Q09 Q13 Q15|Score evidence, deletion and completion|On held-out cases target 95% top-five retrieval and at most 5% unsupported claims. Test 90% Verified completion by work type and 95% each for reopened outputs and user understanding. Score Q13 blocking and cleanup per store. Test Q07 as the median of user medians.|Keep cancellations, handoffs and unknowns in accepted goals. Any unauthorized effect fails. Missing proof is inconclusive. Test paired-time arithmetic with failures and empty denominators. A local run checks scoring only, not user understanding.
+B05|W17 D03|A D|tests/reliability|365-381|S04 S05 S10 S12 Q05 Q08 Q10 Q11 Q14|Measure outages, costs and latency|Exercise the independent one-minute status and stop probe. Save p50 and p95. Target 99% correct recoveries and p95 within five minutes. Count incurred and reserved cost once. Assert the Q05 change-to-query delay, Q11 p50 and p95 without empty acknowledgements, Q14 stop within five seconds and Q10 totals per item.|Include probe gaps and source misses. Separate control, worker and provider failure. No false stop or duplicate. Do not report a rate with zero completions. A local score is not a live pass.
+B11|B09 W03 W08 W09 W18|A C D|apps/ios/library|318-336|F11 F23 F27 F28 F32 S07 S09 Q16 S06|Search and reopen results in SwiftUI|Search permitted sources, inspect a Routine and reopen an Artifact. Take control at authentication and return explicitly.|Hide old evidence. Show no private preview after revocation. Never resume input on an implicit return. After an S06 deletion show nothing from cache on return.
+B12|B10 W03 W08 W09 W18|A C D|apps/android/library|318-336|F11 F23 F27 F28 F32 S07 S09 Q16 S06|Search and reopen results in Compose|Search permitted sources, inspect a Routine and reopen an Artifact. Take control at authentication and return explicitly.|Hide old evidence. Show no private preview on reconnect. Never resume input on an implicit return. After an S06 deletion show nothing from cache on return.
+V08|V02 W02 google:V07|B C|proof/model|318-344|Q04 Q09 Q10|Qualify model exports|Use only confirmed project credits, permitted fields, approved purposes and supported deletion. Compare rule outputs with permitted model results on the same examples.|No personal session. Block unclear source terms, retention, balance or cost. Keep a denied export off even if generation succeeds elsewhere.
+V09|V02 W20 W21 google:V07|A D|proof/services|318-344|F25 F32 E03 PRD-03 PRD-08 Q06 Q09 Q15|Qualify each message channel|Test authorized email and one-to-one text independently. Match each destination, account, sender, recipient, body revision and actual arrival. Test inbound and outbound separately. Tie a reply to the original Task.|No shared send without both grants. Denied or unsupported channels stay off. Do not infer delivery from the send response. Google mail also needs V07 for the account in use.
+V18|V07 V16 @google|A B|proof/google_expiry|339-344|S06 S07 Q13|Observe Google retention over time|With applicable rights and continuous funded coverage, observe a day-one derivative during a 45-day Task. Record actual expiry at the independent 30-day maximum or earlier cutoff. Verify revocation and backup restrictions separately.|Do not extend retention for the test. A synthetic clock is not real-time proof. If funding ends after 30 days, stop safely and record the gap. Never extend resources on assumption.
+B06|B01 B02 B03 B11 B12 D11 D12|A C D|tests/modalities|318-336|S05 S09 S10 S11 E04 E06 E07 Q09 Q16|Test each input and takeover path|Run keyboard, screen reader, speech and device switch cases against correction, stop, handoff and resume. Compare both app transcripts. Test audio-only deletion and conversation deletion with derived Memory. Record evidence per modality.|Reject stale commands and wrong surfaces. Record absent physical devices as unverified. A local run does not establish the 95% target.
+V03|V02 D08 D11 B11 google:V07|A C D|proof/ios|318-336|S03 S07 S11 Q03 Q09 Q16|Test signed iOS|Install the signed build. Start on PC web. Observe actual APNs refresh, current decision, approval, final source, place entry, VoiceOver, speech, stop, authentication and return. With Google unselected, use supplied items only and record the calendar steps as gaps.|Repeat after denied read or write, account change, stale wake and offline revocation. No old effect. List-only output cannot pass push. Reject on PC during a delay: zero banner, sound or vibration, even when the background refresh does not run. Show no private title on the lock screen.
+V04|V02 D09 D12 B12 google:V07|A C D|proof/android|318-336|S03 S07 S11 Q03 Q09 Q16|Test signed Android|Install on hardware. Observe PC web to FCM refresh, latest approval, final source, location, TalkBack, speech, stop, authentication and resume. With Google unselected, use supplied items only and record the calendar steps as gaps.|Run denials, account changes, a late wake and offline revocation. A banner without a current access check fails. A simulator gives no pass. Reject on PC during a delay: zero banner, sound or vibration. Show no private title on the lock screen.
+V12|B05 V16|A D|proof/operations|357-386|Q08 Q14|Probe independent control for 28 days|Measure independent one-minute status and effective stop probes for 28 full days. Target 99.9% within five seconds. Repeat restarts on the real hosts: 99% of recoverable cases recovered, p95 within five minutes of dependency recovery.|Count gaps. Inject provider and execution-host outages separately. Zero rewrites on uncertainty and zero false completions. Stop before funds expire. No shortened window or estimate produces a passing rate.
+B07|B04 B05 B06|A B C D|tests/combined|288-316|S00 S01 S02 S03 S04 S05 S06 S07 S08 S09 S10 S11 S12 E01 E02 E03 E04 E05 E06 E07 E08|Replay the combined revision|Rebuild affected targets. Run C11, then C12, then the C10 reset sequence and C15 resume. Run S05 to S12, E01 to E08 and the extra paths for Pickle, Duet, Muse, dots and Grok Bot. Pair denials with controls.|Include S03 followed by S06 without reset, ordered history, shared send, duplicate discovery and confirmed booking. Fail on a skipped case, incompatible version or Q09 breach. Never claim a live pass.
+V05|V03 V04 D03 @ios+android|C D|proof/race|333-336|S03 S05 S07 Q09 Q16|Race the two installed clients|Match the device timelines, one consumed approval, one Task and one external effect on the approved test destination.|Stop first or change the revision first. Neither app can send the old decision. A missing external history is inconclusive.
+V13|W08 W23 V16 google:V07 model:V08 mail:V09 ios:V03 android:V04 desktop:V06|B D|proof/deletion|141-152|S06 S07 Q09 Q13|Confirm cleanup in every store|Measure immediate blocking, active cleanup, real backup expiry and old links. Repeat the correction and forget sequence. Record each returning phone and each provider separately, after its own qualification. Target zero reuse after the block, active cleanup within 24 hours and backup expiry within seven days.|No lost phone, missing access or clock jump proves cleanup. Report unobserved copies as pending. A failed or missing test never delays an actual deletion request.
+V24|V02 B06 ios:V03 android:V04 desktop:V06 google:V07 submission:V19 phone:V21|A C D|proof/modalities|357-386|Q09 Q16|Measure each input path on real devices|For keyboard, screen reader, voice and device switch, count correction, stop, takeover and resume over attempts on real devices. Target 95% per supported path.|Zero action on a superseded command or an unauthorized surface. Report an unsupported or unavailable path as unverified.
+B08|B07|A B C D|tests/report|357-386|Q01 Q02 Q03 Q04 Q05 Q06 Q07 Q08 Q09 Q10 Q11 Q12 Q13 Q14 Q15 Q16|Review the full local build|A human compares the combined SHA, environment, fixture, expected result, actual display, attempts, arrivals, effects and missing proof. File per-route verdicts and evidence links.|Keep unmet requirements visible. Disable routes with missing safeguards. A merged branch, handoff or Monday demo cannot stand in for a real observation.
+V10|B08 V16 google:V07 model:V08 mail:V09 desktop:V06|A B C D|proof/silent|357-386|Q01 Q05 Q09|Observe seven days without alerts|Use only the selected qualified routes and consenting participants. Compare independent day logs with candidate decisions over seven silent days. Four complete records give at most 28 user-days. Target immediate p95 within five minutes and 99% within 15 minutes.|Keep polling separate. Count missed inputs and unobserved time. Do not infer interruption or usefulness from silence. Do not add participants without consent.
+V15|V01 B08|A B C D|proof/gaps|357-386|Q09 PRD-03|Publish the interim gap register|List every route with its local verdict and current external status. File a gap for each route that is not selected or cannot run. Update entries as evidence arrives.|A gap is not a pass or a waiver. Do not wait for long observations to publish. Do not hold unrelated local work for a missing external result.
+V11|V10 ios:V03 android:V04 ios+android:V05 @ios/android|A C|proof/enabled|357-386|Q01 Q02 Q03 Q09 Q11 Q12|Observe enabled alerts separately|After V10 and with fresh consent, observe at least seven full enabled days on an installed phone. Target 80% ordinary and 95% urgent timely recall, 80% useful ratings, at most 0.2 interruptions per user-day and zero forbidden alerts. Measure p50 and p95 for text at five seconds, one change at 30 seconds and deferral at five minutes without empty acknowledgements. Count resumes at 95% and eligible Routine runs at 99% separately.|Below 80% rating coverage report a provisional result only. Keep nonresponses separate. Report each device and user maximum. Do not extrapolate team ratings or tune access from silence. Change only one timing variable at a time. Without a phone file a gap record only. Report acceptance separately from useful ratings. Zero expired executions and stale writes.
+V14|V11 booking:V17 submission:V19 payment:V20 phone:V21 work:V22|B D|proof/paired|365-381|Q07|Compare manual and assisted work after MVP|After MVP and route clearance, pair equivalent work. For two successes with positive manual time, divide time saved by manual active time. Take the median per user, then the median across users. Target 30%. Record extra questions, inputs and waiting separately.|Report missing pairs, zero baselines and waiting separately. No rate without a pair. Failure and abandonment across all tasks must not exceed manual work.
+V25|V11 booking:V17 submission:V19 payment:V20 phone:V21 work:V22|B D|proof/usage|357-386|Q06 Q10 Q15|Reconcile 30 days of use|Over 30 days of actual use, divide Verified completion by accepted goals per work type and target at least 90% each, reporting the agent contribution. Score reopened outputs and user explanation before approval separately at 95% each. Sum all costs per user-day and per Verified completion against USD 0.67 at 120 completions with the actual denominator. Track cash separately and enforce both pools on every call.|Keep cancellations, handoffs and unknowns in the denominator. Never bypass a justified stop to raise a score. Report no ratio at zero completions or an empty denominator. Stop before funds expire. No shortened window or estimate produces a pass. Stop on any wrong recipient or amount.
+V23|V15 V12 V13 V14 V24 V25 ios:V03 android:V04 ios+android:V05 desktop:V06 google:V07 google:V18 model:V08 mail:V09 booking:V17 submission:V19 payment:V20 phone:V21 work:V22|A B C D|proof/review|357-386|Q01 Q02 Q03 Q04 Q05 Q06 Q07 Q08 Q09 Q10 Q11 Q12 Q13 Q14 Q15 Q16|Audit the final evidence register|Audit every selected route for a dated result or an explicit gap. Compare user understanding, rights, budget and safety. Accept only the scope with evidence. Confirm each unselected route stays off with its gap in V15.|No safety failure, unknown cost or absent independent stop can pass. A gap is not a waiver. Keep each blocked requirement visible.
+</script>
+<script id="planner">
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const streams = {K:'Shared contracts',M:'Memory',C:'Calendar',N:'Native apps',W:'More tasks',D:'Device handoff',B:'Build review',V:'External evidence'};
+const inputs = {
+ K:'Use isolated examples and a fixed time. Use no live credentials.',
+ M:'Use two accounts, two agents, namesakes, a corrected notice and an isolated backup.',
+ C:'Use demo-user, demo-personal, demo-calendar and cal-42 r7. Start with mail-2 r2 and read-only proposal rights.',
+ N:'Use K01 accepted and rejected examples with its own local receiver. Use the platform build tools.',
+ D:'Use K01 examples with one account and separate sessions. Compare surface events and independent receiver records.',
+ W:'Use the cited acceptance fixtures and a synthetic destination. Record before and after values by revision.',
+ B:'Use the integrated revision, reset fixtures and independent expected history. Record missing observations.',
+ V:'Use only a cleared route and a named operator. Attach dated evidence or the exact reason the step cannot run.'
+};
+const handoffs = ['Observation','Evidence request and reply','Intervention','User response','Plan','Approval','Progress','Result','Authority change','Trace'];
+const proofRule = 'Gate each live step separately on consent, service terms, independent stop, an enforceable cost bound and available funds. Never enable a route from this preview.';
+const mergeRule = 'Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.';
+const names = s => s ? s.split(' ') : [];
+const routes = {
+ "google": [
+  "Google data",
+  "V07"
+ ],
+ "model": [
+  "OpenAI API",
+  "V08"
+ ],
+ "mail": [
+  "Messages",
+  "V09"
+ ],
+ "booking": [
+  "Reservation",
+  "V17"
+ ],
+ "submission": [
+  "Submission",
+  "V19"
+ ],
+ "payment": [
+  "Payment",
+  "V20"
+ ],
+ "phone": [
+  "Call",
+  "V21"
+ ],
+ "work": [
+  "Meeting or development",
+  "V22"
+ ],
+ "ios": [
+  "Installed iOS",
+  "V03"
+ ],
+ "android": [
+  "Installed Android",
+  "V04"
+ ],
+ "desktop": [
+  "Installed PC",
+  "V06"
+ ]
+};
+const initialRoutes = ['google','ios','android'];
+const dispatch = {
+  afterK01: ['N01','N02'],
+  slots: 'Start both native worktrees together. Reserve two agents and two reviewers before K01. Do not substitute sequential work.',
+  firstS00: 'C04: first API test with independent receiver; C11: prove the effect without web; C12: web test; C15: web resume; C10: integrated replay.',
+  sharedOwners: 'K00 root, Compose files and allowed paths; K01 core contracts and receivers; K09 remaining handoffs; K03 bootstrap, register(registry) discovery and migration index; K10 lock order, row security variables, prevention store and outbox; C00 web build; N01 Xcode and five package slots; N02 Gradle, five module slots and manifest.',
+  migrations: 'Keep changes in server/migrations/<ID> with a manifest that declares depends_on. K03 orders them. The schema owner serializes edits to the same table. Test empty and prior databases.',
+  scope: 'baseRequires always apply. requiresWhen maps a service key, or keys joined by +, to extra prerequisites that apply only when every key is selected. requireAny lists keys, or key groups joined by +, of which one group must be fully selected, or the item records a gap only. A V item starts when its prerequisites are closed with any verdict and runs live only for routes whose prerequisites passed. Other routes record an inherited gap without a live call. V02 runs after V01 under its own approval and cost bound. Every other live step needs V02 to pass. V10, V12, V13, V18 and V25 also need V16 to pass. V15 publishes the interim gap register. V23 audits the final register once every prerequisite is closed. No selection grants authority.'
+};
+const isAudit = id => id==='V23';
+const recordsOnly = ['V01','V15','V16','V23'];
+const buildInB = ['B01','B02','B09','B10','B11','B12'];
+function graph(text,selection) {
+  const jobs=new Map();
+  for(const row of text.trim().split(/\r?\n/)) {
+    const [id,needs,expertise,paths,lines,refs,title,positive,negative]=row.split('|');
+    const stream=id[0], live=stream==='V';
+    const tokens=names(needs);
+    const baseRequires=tokens.filter(k=>!k.includes(':') && !k.startsWith('@'));
+    const requiresWhen={};
+    for(const k of tokens.filter(k=>k.includes(':'))){
+      const [when,dep]=k.split(':');
+      if(when.split('+').some(key=>!Object.hasOwn(routes,key))) throw Error('Unknown service in '+id+': '+k);
+      (requiresWhen[when] ??= []).push(dep);
+    }
+    const requireAny=tokens.filter(k=>k.startsWith('@')).flatMap(k=>k.slice(1).split('/'));
+    if(requireAny.some(group=>group.split('+').some(key=>!Object.hasOwn(routes,key)))) throw Error('Unknown service in '+id+': '+requireAny.join('/'));
+    const requires=[...new Set([...baseRequires,...Object.entries(requiresWhen).filter(([when])=>when.split('+').every(key=>selection.has(key))).flatMap(([,deps])=>deps)])];
+    const run=live ? (recordsOnly.includes(id) ? 'Review records without a live call.' : 'Check route clearance. Run both cases only in the approved environment. Record unavailable evidence instead of acting.') : 'make case ID='+id;
+    const input=id==='C00' ? 'Use K01 examples only. Start the S00 web test at C12.' : recordsOnly.includes(id) ? 'Use records only. No live service or new spending.' : buildInB.includes(id) ? 'Use K01 examples and the cited acceptance fixtures. Write the feature test first, then compare with the PC web result.' : inputs[stream];
+    const writes=names(paths);
+    if(!live) writes.push('tests/'+id);
+    if(writes.some(p=>p.startsWith('server/'))) writes.push('server/migrations/'+id);
+    if(jobs.has(id) || !negative || !streams[stream]) throw Error('Invalid work item: '+id);
+    jobs.set(id,{id,stream,title,baseRequires,requiresWhen,requireAny,requires,next:[],rank:0,expertise:names(expertise),paths:writes,spec:'SPEC.md:'+lines,refs:names(refs),input,positive,negative,run,
+      gate:isAudit(id)||id==='V15'?'Collect results or explicit gaps. Missing proof never enables a route.':live?proofRule:mergeRule,branch:live?null:'work/'+id,parents:new Set(),needsDevice:requireAny.length>0 && !requireAny.some(group=>group.split('+').every(key=>selection.has(key)))});
+  }
+  const pending=new Set(jobs.keys());
+  while(pending.size){
+    const size=pending.size;
+    for(const id of pending){
+      const t=jobs.get(id);
+      if(t.requires.some(k=>pending.has(k))) continue;
+      for(const dep of t.requires){
+        const p=jobs.get(dep);
+        if(!p) throw Error('Unknown dependency '+dep);
+        t.parents.add(dep);
+        for(const ancestor of p.parents) t.parents.add(ancestor);
+        t.rank=Math.max(t.rank,p.rank+1);
+      }
+      for(const k of t.requires) jobs.get(k).next.push(id);
+      pending.delete(id);
+    }
+    if(size===pending.size) throw Error('Circular prerequisites: '+[...pending].join(', '));
+  }
+  return jobs;
+}
+let selectedRoutes=new Set(initialRoutes);
+let jobs,all,local,sorted;
+function useRoutes(selection){
+  selectedRoutes=selection;
+  jobs=graph($('work').textContent,selectedRoutes);
+  all=[...jobs.values()].sort((a,b)=>a.id.localeCompare(b.id));
+  local=all.filter(t=>t.stream!=='V');
+  sorted=[...all].sort((a,b)=>a.rank-b.rank || a.id.localeCompare(b.id));
+}
+useRoutes(selectedRoutes);
+const available=(t,done)=>!done.has(t.id) && !t.needsDevice && t.requires.every(id=>done.has(id));
+function preview(id){return new Set([id,...jobs.get(id).parents]);}
+function cards(done,only,stream,search,order) {
+  const words=search.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  return (order==='rank'?sorted:all).filter(t=>{
+    if((only&&!available(t,done)) || (stream&&t.stream!==stream)) return false;
+    if(!words.length) return true;
+    const text=[t.id,t.title,t.spec,...t.paths,...t.refs,t.positive,t.negative].join(' ').toLowerCase();
+    return words.every(word=>text.includes(word));
+  });
+}
+function payload(list){
+  return JSON.stringify({source:'SPEC.md · implementation plan v3',status:'Proposal only. No merge, access, purchase, deployment or test result.',streams,handoffs,dispatch,routes,selectedRoutes:[...selectedRoutes],
+    intake:'Assign one coding agent, an independent reviewer and a human integrator. Record the agreed base SHA and the public test interface.',
+    returnEvidence:'Give the revision, environment, command, expected and actual results, sanitized proof, unresolved items and next test.',
+    items:list.map(({parents,...t})=>t)},null,2);
+}
+function download(list,name) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([payload(list)],{type:'application/json'}));
+  a.download = name + '.json'; a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+const safe = text => String(text).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const link = id => `<a href="#detail" data-job="${id}" class="chip" title="${safe(jobs.get(id).title)}">${id}</a>`;
+const chips = (ids,empty='None')=> ids.length ? ids.map(link).join(' ') : `<span class="muted">${empty}</span>`;
+const heading = s => `<span class="label">${s}</span>`;
+let current = 'K00', done = new Set(), only = false;
+function displayList() {
+  const visible = cards(done,only,$('group').value,$('query').value,$('sort').value);
+  const readyLocal=local.filter(t=>available(t,done)).length;
+  const readyProof=all.filter(t=>t.stream==='V' && available(t,done)).length;
+  $('simulation').textContent=`${done.size} assumed complete · ${readyLocal} local ready · ${readyProof} evidence items to review. No live authority.`;
+  $('ready').textContent = only ? 'Show all' : 'Ready only';
+  $('ready').setAttribute('aria-pressed',String(only));
+  $('count').textContent=`${visible.length} of ${all.length} items`;
+  $('tickets').innerHTML=visible.map(t=>`<a class="ticket" href="#detail" data-job="${t.id}" ${t.id===current ? 'aria-current="true"' : ''}><span class="id">${t.id}</span><span>${safe(t.title)}</span><span class="id">${done.has(t.id)?'Done*':`d${t.rank}`}</span></a>`).join('') ||
+    '<div style="padding:12px">No match. Change the filter or reset the preview.</div>';
+}
+function displayDetail() {
+  const t=jobs.get(current), live=t.stream==='V';
+  const left=t.requires.filter(id=>!done.has(id));
+  const assumed=preview(current);
+  const other=t.next.filter(id=>available(jobs.get(id),assumed));
+  const hand=t.refs.filter(r=>/^H\d\d$/.test(r)).map(r=>r+' '+handoffs[Number(r.slice(1))-1]);
+  const routeName=when=>when.split('+').map(k=>routes[k][0]).join(' + ');
+  const state = t.needsDevice ? `Select ${t.requireAny.map(routeName).join(' or ')} for this trial` : done.has(current) ? 'Assumed complete' : left.length ? `Needs ${left.join(', ')}` : live ? 'Review evidence and authority' : 'No graph blocker';
+  const conditional=Object.entries(t.requiresWhen);
+  $('detail').innerHTML=`
+  <div class="row"><span class="id">${t.id} · ${streams[t.stream]} · d${t.rank}</span><span class="muted">${state}</span></div>
+  <div class="heading">${safe(t.title)}</div>
+  <div class="muted">${isAudit(current)?'Evidence records or explicit gaps':'Prerequisites for this selection'}</div><div class="refs">${chips(t.requires,'Start here')}</div>
+  ${conditional.length?`<div class="muted">Conditional on <a href="#services">service selection</a>: ${conditional.filter(([when])=>when.split('+').every(k=>selectedRoutes.has(k))).map(([when,deps])=>routeName(when)+' → '+deps.join(', ')).join(' · ')||'none'}</div>`:''}
+  <div class="muted">Direct dependents · some also need other work</div><div class="refs">${chips(t.next,live?'End of this evidence path':'Local review')}</div>
+  <div class="split"><div class="muted">${safe(t.input)}</div>
+  <div class="oracle"><b>Positive</b><span>${safe(t.positive)}</span></div>
+  <div class="oracle"><b>Adverse</b><span>${safe(t.negative)}</span></div>
+  <div class="oracle"><b>${live?'Protocol':'Test target'}</b><span>${live?safe(t.run):`<code>${safe(t.run)}</code> <span class="muted">· proposed</span>`}</span></div></div>
+  ${live?`<div class="callout">${t.gate}</div>`:''}
+  <div class="split">${heading(live?'Evidence record':'Exclusive writes')}<code>${t.paths.join(' · ')}</code></div>
+  <div class="muted" style="margin-top:6px">Review: ${t.expertise.join(', ')} · ${live?'Human operator':`${t.branch} → integrate/${t.stream.toLowerCase()}-&lt;batch&gt;`}</div>
+  <div class="spec">${t.spec} · ${t.refs.join(' · ')}</div>
+  ${hand.length?`<div class="spec">${hand.join(' · ')}</div>`:''}
+  <details><summary>All prerequisites: ${t.parents.size} · Ready next: ${other.length}</summary>
+  <div class="refs">${chips(sorted.filter(p=>t.parents.has(p.id)).map(p=>p.id))}</div>
+  <div class="muted">If only this item and its prerequisites are complete, these direct dependents can start:</div>
+  <div class="refs">${chips(other)}</div></details>
+  <div class="row split"><button type="button" id="assume" ${t.needsDevice?'disabled':''}>Preview after ${current} and its prerequisites</button><button type="button" id="save">Save ${current}</button></div>
+  <div class="muted" style="margin-top:8px">The preview replaces the previous scenario. It does not save progress.</div>`;
+  $('assume').onclick=()=>{done=preview(current);only=true;$('query').value='';$('group').value='';displayList();displayDetail()};
+  $('save').onclick=()=>download([t],current);
+}
+function reveal(id,scroll) {
+  if (!jobs.has(id)) return;
+  current=id;
+  displayList();displayDetail();
+  const row = $('tickets').querySelector('[aria-current]');
+  if (row && (row.getBoundingClientRect().top < $('tickets').getBoundingClientRect().top || row.getBoundingClientRect().bottom > $('tickets').getBoundingClientRect().bottom)) {
+    $('tickets').scrollTop += row.getBoundingClientRect().top - $('tickets').getBoundingClientRect().top - 8;
+  }
+  if(scroll) $('detail').scrollIntoView({block:'start'});
+}
+function route() {
+  const key=location.hash.slice(1);
+  if(jobs.has(key)) reveal(key,true);
+  else if(['edges','rules','trace','services'].includes(key)) $(key).open=true;
+}
+$('totals').textContent=`${local.length} local items · ${all.length-local.length} evidence items`;
+$('first').innerHTML = jobs.get('K01').next.filter(id=>jobs.get(id).requires.length===1 && !dispatch.afterK01.includes(id)).map(link).join(' ');
+for(const [key,value] of Object.entries(streams)) $('group').add(new Option(`${key} · ${value}`,key));
+function displayEdges(){
+  $('edgeList').innerHTML=sorted.map(t=>`<div class="index">${link(t.id)}<span>${safe(t.title)}${t.needsDevice?' · select a phone':''}</span><span>${chips(t.requires,'Start')}</span></div>`).join('');
+  $('selection').textContent=[...selectedRoutes].map(k=>routes[k][0]).join(', ')||'No service selected';
+}
+const queryRoutes=new URLSearchParams(location.search).get('services');
+if(queryRoutes!==null) useRoutes(new Set(queryRoutes.split(',').filter(k=>Object.hasOwn(routes,k))));
+$('routes').insertAdjacentHTML('beforeend',Object.entries(routes).map(([key,[name,id]])=>`<label><input type="checkbox" value="${key}" ${selectedRoutes.has(key)?'checked':''}>${name} · ${id}</label>`).join(''));
+$('routes').onchange=()=>{
+  useRoutes(new Set([...$('routes').querySelectorAll('input:checked')].map(input=>input.value)));
+  done.clear();only=false;displayEdges();displayList();displayDetail();
+};
+displayEdges();
+const refs = new Set(local.flatMap(t=>t.refs));
+$('coverage').textContent = ['PRD-','F','H','S','E','Q'].map(tag=>`${tag.replace('-','')} ${[...refs].filter(r=>r.startsWith(tag) && r.length===tag.length+2).length}`).join(' · ')+' · local work only';
+$('download').onclick=()=>download(sorted,'agent-plan');
+$('ready').onclick=()=>{only=!only;displayList()};
+$('reset').onclick=()=>{done.clear();only=false;$('query').value='';$('group').value='';$('sort').value='rank';displayList();displayDetail()};
+$('query').oninput=$('group').onchange=$('sort').onchange=displayList;
+$('map').addEventListener('click', e=>{
+  const a=e.target.closest('a');
+  if (!a) return;
+  const id=a.dataset.job;
+  if(id){
+    e.preventDefault();
+    reveal(id,true);
+    if (location.protocol==='file:' || location.protocol.startsWith('http')) history.replaceState(null,'','#'+id);
+  } else if(a.hash===location.hash) route();
+});
+window.addEventListener('hashchange',route);
+const selected = new URLSearchParams(location.search).get('ticket');
+reveal(jobs.has(selected) ? selected : current,false);
+route();
+})();
+</script>
+</body></html>

@@ -1,0 +1,5823 @@
+{
+  "source": "SPEC.md · implementation plan v3",
+  "status": "Proposal only. No merge, access, purchase, deployment or test result.",
+  "streams": {
+    "K": "Shared contracts",
+    "M": "Memory",
+    "C": "Calendar",
+    "N": "Native apps",
+    "W": "More tasks",
+    "D": "Device handoff",
+    "B": "Build review",
+    "V": "External evidence"
+  },
+  "handoffs": [
+    "Observation",
+    "Evidence request and reply",
+    "Intervention",
+    "User response",
+    "Plan",
+    "Approval",
+    "Progress",
+    "Result",
+    "Authority change",
+    "Trace"
+  ],
+  "dispatch": {
+    "afterK01": [
+      "N01",
+      "N02"
+    ],
+    "slots": "Start both native worktrees together. Reserve two agents and two reviewers before K01. Do not substitute sequential work.",
+    "firstS00": "C04: first API test with independent receiver; C11: prove the effect without web; C12: web test; C15: web resume; C10: integrated replay.",
+    "sharedOwners": "K00 root, Compose files and allowed paths; K01 core contracts and receivers; K09 remaining handoffs; K03 bootstrap, register(registry) discovery and migration index; K10 lock order, row security variables, prevention store and outbox; C00 web build; N01 Xcode and five package slots; N02 Gradle, five module slots and manifest.",
+    "migrations": "Keep changes in server/migrations/<ID> with a manifest that declares depends_on. K03 orders them. The schema owner serializes edits to the same table. Test empty and prior databases.",
+    "scope": "baseRequires always apply. requiresWhen maps a service key, or keys joined by +, to extra prerequisites that apply only when every key is selected. requireAny lists keys, or key groups joined by +, of which one group must be fully selected, or the item records a gap only. A V item starts when its prerequisites are closed with any verdict and runs live only for routes whose prerequisites passed. Other routes record an inherited gap without a live call. V02 runs after V01 under its own approval and cost bound. Every other live step needs V02 to pass. V10, V12, V13, V18 and V25 also need V16 to pass. V15 publishes the interim gap register. V23 audits the final register once every prerequisite is closed. No selection grants authority."
+  },
+  "routes": {
+    "google": [
+      "Google data",
+      "V07"
+    ],
+    "model": [
+      "OpenAI API",
+      "V08"
+    ],
+    "mail": [
+      "Messages",
+      "V09"
+    ],
+    "booking": [
+      "Reservation",
+      "V17"
+    ],
+    "submission": [
+      "Submission",
+      "V19"
+    ],
+    "payment": [
+      "Payment",
+      "V20"
+    ],
+    "phone": [
+      "Call",
+      "V21"
+    ],
+    "work": [
+      "Meeting or development",
+      "V22"
+    ],
+    "ios": [
+      "Installed iOS",
+      "V03"
+    ],
+    "android": [
+      "Installed Android",
+      "V04"
+    ],
+    "desktop": [
+      "Installed PC",
+      "V06"
+    ]
+  },
+  "selectedRoutes": [
+    "google",
+    "ios",
+    "android"
+  ],
+  "intake": "Assign one coding agent, an independent reviewer and a human integrator. Record the agreed base SHA and the public test interface.",
+  "returnEvidence": "Give the revision, environment, command, expected and actual results, sanitized proof, unresolved items and next test.",
+  "items": [
+    {
+      "id": "K00",
+      "stream": "K",
+      "title": "Prepare the product worktree",
+      "baseRequires": [],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [],
+      "next": [
+        "K01"
+      ],
+      "rank": 0,
+      "expertise": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "paths": [
+        "Makefile",
+        "compose.yaml",
+        "tests/runner",
+        "tests/K00"
+      ],
+      "spec": "SPEC.md:29-51",
+      "refs": [
+        "PRD-01",
+        "Q09"
+      ],
+      "input": "Use isolated examples and a fixed time. Use no live credentials.",
+      "positive": "In the approved local product repository, pin tools and supply make case ID=K00. Run an isolated offline example. Record its version and result. Pass compose.yaml and every compose/<ID>.yaml to Compose with -f from the Makefile. Let each case write tests/<ID>, contracts/ext/<ID> and its declared compose/<ID>.yaml. Give each worktree its own COMPOSE_PROJECT_NAME and free ports. Discover cases from tests/<ID>.",
+      "negative": "Fail on a missing case, undeclared path, secret or failed subprocess. Do not create a remote. Use no later fixture for this first test.",
+      "run": "make case ID=K00",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/K00",
+      "needsDevice": false
+    },
+    {
+      "id": "V01",
+      "stream": "V",
+      "title": "Record route prerequisites and preliminary costs",
+      "baseRequires": [],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [],
+      "next": [
+        "V02",
+        "V15"
+      ],
+      "rank": 0,
+      "expertise": [
+        "A",
+        "D"
+      ],
+      "paths": [
+        "proof/access"
+      ],
+      "spec": "SPEC.md:318-356",
+      "refs": [
+        "Q09",
+        "Q10",
+        "PRD-03"
+      ],
+      "input": "Use records only. No live service or new spending.",
+      "positive": "Without live calls, record country, account class, device, action, permission, confirmed funds and hard stop per route. Separate Korea personal and work from managed Workspace. Price two EC2 hosts, storage, traffic, probes and teardown over 28 and 30 days.",
+      "negative": "Do not start a resource here. Keep unknown costs off. Confirm credit expiry and isolation, USD 0 new cash, USD 8 shared within USD 20, and API credits up to USD 60. A cost alert is not a limit.",
+      "run": "Review records without a live call.",
+      "gate": "Gate each live step separately on consent, service terms, independent stop, an enforceable cost bound and available funds. Never enable a route from this preview.",
+      "branch": null,
+      "needsDevice": false
+    },
+    {
+      "id": "K01",
+      "stream": "K",
+      "title": "Publish the core handoffs and both receivers",
+      "baseRequires": [
+        "K00"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "K00"
+      ],
+      "next": [
+        "C00",
+        "K09",
+        "N01",
+        "N02"
+      ],
+      "rank": 1,
+      "expertise": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "paths": [
+        "contracts/core",
+        "tests/receiver",
+        "tests/K01"
+      ],
+      "spec": "SPEC.md:64-86",
+      "refs": [
+        "H03",
+        "H04",
+        "H06",
+        "H07",
+        "S03",
+        "Q09"
+      ],
+      "input": "Use isolated examples and a fixed time. Use no live credentials.",
+      "positive": "Version OpenAPI 3.1 and JSON Schema 2020-12. Define the shared envelope, IDs, grants, times, revisions, errors and the HTTP paths for C00, N01, N02, C04 and C14. Publish H03, H04, H06 and H07 with both example sets. Give H06 operation_key, operation_revision and intent as single_total or explicit_additional. Ship tests/receiver/client_api for client requests and tests/receiver/external_sink for provider effects. Start one instance per worktree.",
+      "negative": "Test each producer and old client. Accept additive fields. Reject an unknown entry in required_extensions. Include delayed, skipped and conflicting revisions. Change the major version for incompatible use. Later work adds contracts/ext/<ID> fragments for the contract owner to merge. No K02 process or credentials.",
+      "run": "make case ID=K01",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/K01",
+      "needsDevice": false
+    },
+    {
+      "id": "C00",
+      "stream": "C",
+      "title": "Open the standalone PC web app",
+      "baseRequires": [
+        "K01"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "K01"
+      ],
+      "next": [
+        "C13",
+        "W01",
+        "W18",
+        "W31",
+        "D10",
+        "W07",
+        "W03",
+        "D04",
+        "D05",
+        "W10",
+        "W11",
+        "W17"
+      ],
+      "rank": 2,
+      "expertise": [
+        "A",
+        "C"
+      ],
+      "paths": [
+        "apps/web/shell",
+        "apps/web/package.json",
+        "apps/web/package-lock.json",
+        "apps/web/tsconfig.json",
+        "apps/web/vite.config.ts",
+        "apps/web/index.html",
+        "apps/web/router",
+        "tests/C00"
+      ],
+      "spec": "SPEC.md:29-51",
+      "refs": [
+        "H03",
+        "H04",
+        "H07",
+        "F15",
+        "F22",
+        "S03",
+        "PRD-01",
+        "Q16"
+      ],
+      "input": "Use K01 examples only. Start the S00 web test at C12.",
+      "positive": "Own the TypeScript and React build, router, lockfile and accessible Korean shell. Render K01 status and S03 examples. Expose a route slot for each feature. No S00 web test yet.",
+      "negative": "Reject old approvals and unknown required semantics. Show a missing permission rather than an empty success. No mobile code or provider credentials in the browser.",
+      "run": "make case ID=C00",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/C00",
+      "needsDevice": false
+    },
+    {
+      "id": "K09",
+      "stream": "K",
+      "title": "Publish the remaining handoffs",
+      "baseRequires": [
+        "K01"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "K01"
+      ],
+      "next": [
+        "K02",
+        "K03",
+        "N03",
+        "N04"
+      ],
+      "rank": 2,
+      "expertise": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "paths": [
+        "contracts/handoffs",
+        "tests/K09"
+      ],
+      "spec": "SPEC.md:64-86",
+      "refs": [
+        "H01",
+        "H02",
+        "H05",
+        "H08",
+        "H09",
+        "H10",
+        "Q09"
+      ],
+      "input": "Use isolated examples and a fixed time. Use no live credentials.",
+      "positive": "Publish H01, H02, H05, H08, H09 and H10 with both example sets on the K01 envelope. Give each H05 step operation_key, operation_revision and intent. Give H08 attempt_id. Add the desktop observation and delivery paths for N03, N04 and D04.",
+      "negative": "Test each producer and old client against K01. A Plan step with an external effect cannot omit operation_key. Reject cyclic depends_on. No K02 process or credentials.",
+      "run": "make case ID=K09",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/K09",
+      "needsDevice": false
+    },
+    {
+      "id": "N01",
+      "stream": "N",
+      "title": "Show and approve on iOS",
+      "baseRequires": [
+        "K01"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "K01"
+      ],
+      "next": [
+        "D01",
+        "D11"
+      ],
+      "rank": 2,
+      "expertise": [
+        "C",
+        "D"
+      ],
+      "paths": [
+        "apps/ios/calendar",
+        "apps/ios/Agent.xcodeproj",
+        "apps/ios/Info.plist",
+        "apps/ios/Agent.entitlements",
+        "apps/ios/bootstrap",
+        "apps/ios/delivery",
+        "apps/ios/place",
+        "apps/ios/voice",
+        "apps/ios/work",
+        "apps/ios/library",
+        "tests/N01"
+      ],
+      "spec": "SPEC.md:29-51",
+      "refs": [
+        "H03",
+        "H04",
+        "H06",
+        "F15",
+        "F22",
+        "F24",
+        "F25",
+        "S03",
+        "Q16"
+      ],
+      "input": "Use K01 accepted and rejected examples with its own local receiver. Use the platform build tools.",
+      "positive": "Own the Xcode project, entitlements, capabilities and app entry. Build SwiftUI. Use K01 Korean examples for approval, account switch, stop, return and VoiceOver. Submit to a worktree-local K01 receiver without K02. Pre-link local Swift package slots for apps/ios/delivery, place, voice, work and library, each with an empty package and a FeatureRegistry entry. The feature ticket fills its slot without editing the project. Declare push, location, microphone and speech usage keys and the remote-notification background mode now. Apply state_revision monotonically from the K01 examples. Ownership of each slot passes to its feature ticket after N01 merges.",
+      "negative": "At 17:00 ask for the end and discard the 16:00 approval. Block required unknown semantics. Do not count a simulator as an installed phone.",
+      "run": "make case ID=N01",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/N01",
+      "needsDevice": false
+    },
+    {
+      "id": "N02",
+      "stream": "N",
+      "title": "Show and approve on Android",
+      "baseRequires": [
+        "K01"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "K01"
+      ],
+      "next": [
+        "D02",
+        "D12"
+      ],
+      "rank": 2,
+      "expertise": [
+        "C",
+        "D"
+      ],
+      "paths": [
+        "apps/android/calendar",
+        "apps/android/gradle",
+        "apps/android/gradlew",
+        "apps/android/gradlew.bat",
+        "apps/android/settings.gradle.kts",
+        "apps/android/build.gradle.kts",
+        "apps/android/app",
+        "apps/android/delivery",
+        "apps/android/place",
+        "apps/android/voice",
+        "apps/android/work",
+        "apps/android/library",
+        "tests/N02"
+      ],
+      "spec": "SPEC.md:29-51",
+      "refs": [
+        "H03",
+        "H04",
+        "H06",
+        "F15",
+        "F22",
+        "F24",
+        "F25",
+        "S03",
+        "Q16"
+      ],
+      "input": "Use K01 accepted and rejected examples with its own local receiver. Use the platform build tools.",
+      "positive": "Own the Gradle build, wrapper, app module and AndroidManifest.xml. Build Kotlin and Jetpack Compose. Test approval, switch, stop, return and TalkBack. Record the same K01 receiver request without K02. Pre-include Gradle module slots for apps/android/delivery, place, voice, work and library with empty modules, merged manifests and a feature registration interface. The feature ticket fills its module without editing the build. Declare notification, location and microphone permissions and the FCM service slot now. Apply state_revision monotonically from the K01 examples. Ownership of each slot passes to its feature ticket after N02 merges.",
+      "negative": "At 17:00 ask for the end. Do not send old approval. Reject an unknown entry in required_extensions. Keep Android independent of the iOS implementation.",
+      "run": "make case ID=N02",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/N02",
+      "needsDevice": false
+    },
+    {
+      "id": "K02",
+      "stream": "K",
+      "title": "Reset time and observe effects",
+      "baseRequires": [
+        "K09"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "K09"
+      ],
+      "next": [
+        "C01",
+        "M03"
+      ],
+      "rank": 3,
+      "expertise": [
+        "A",
+        "D"
+      ],
+      "paths": [
+        "tests/replay",
+        "tests/providers",
+        "compose/K02.yaml",
+        "tests/K02"
+      ],
+      "spec": "SPEC.md:288-298",
+      "refs": [
+        "S01",
+        "S02",
+        "S03",
+        "S04",
+        "Q09",
+        "H10"
+      ],
+      "input": "Use isolated examples and a fixed time. Use no live credentials.",
+      "positive": "Use the K01 receiver unchanged. Start synthetic providers in Compose. Reset to 2027-01-11 10:10 Asia/Seoul. Seed mail-2 r2 and cal-42 r7. Record attempts, arrivals and effects outside the product.",
+      "negative": "Inject delay, duplicate pages, response loss and crashes. A missing observation cannot count as zero effects. Give the product no evaluator history.",
+      "run": "make case ID=K02",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/K02",
+      "needsDevice": false
+    },
+    {
+      "id": "K03",
+      "stream": "K",
+      "title": "Keep state across worker loss",
+      "baseRequires": [
+        "K09"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "K09"
+      ],
+      "next": [
+        "K10"
+      ],
+      "rank": 3,
+      "expertise": [
+        "B",
+        "D"
+      ],
+      "paths": [
+        "server/state",
+        "server/migrations/index",
+        "server/bootstrap",
+        "server/pyproject.toml",
+        "compose/K03.yaml",
+        "tests/K03",
+        "server/migrations/K03"
+      ],
+      "spec": "SPEC.md:41-86",
+      "refs": [
+        "H05",
+        "H07",
+        "H08",
+        "H10",
+        "Q08",
+        "Q09"
+      ],
+      "input": "Use isolated examples and a fixed time. Use no live credentials.",
+      "positive": "Start FastAPI, PostgreSQL and a separate worker. Commit state, revision and wake or delivery together. Claim with a short lock. Emit opaque traces. Find every server/**/module.py and call its register(registry) for routers, workers, AuthorityChecker policies, PushTransport adapters and delegation hooks. Order migrations by each server/migrations/<ID>/manifest depends_on and test empty and prior databases. Pin the SPEC stack packages.",
+      "negative": "Crash before commit. No partial wake survives. Reject stale assignments and cross-account reads with non-owner roles that cannot bypass row security.",
+      "run": "make case ID=K03",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/K03",
+      "needsDevice": false
+    },
+    {
+      "id": "N03",
+      "stream": "N",
+      "title": "Observe a selected Windows surface",
+      "baseRequires": [
+        "K09"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "K09"
+      ],
+      "next": [
+        "V06",
+        "B03"
+      ],
+      "rank": 3,
+      "expertise": [
+        "A",
+        "D"
+      ],
+      "paths": [
+        "apps/windows",
+        "tests/N03"
+      ],
+      "spec": "SPEC.md:318-330",
+      "refs": [
+        "F06",
+        "F27",
+        "F28",
+        "E07",
+        "S11",
+        "PRD-04",
+        "Q09"
+      ],
+      "input": "Use K01 accepted and rejected examples with its own local receiver. Use the platform build tools.",
+      "positive": "Use C# for installed functions. Show the window, account, active input and stop control. Flag a missing attachment in the selected draft only.",
+      "negative": "Switch window, account or target. Enter a sensitive field. On each change stop capture. No marker from other windows or automatic submission. With device-only consent send nothing to AWS.",
+      "run": "make case ID=N03",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/N03",
+      "needsDevice": false
+    },
+    {
+      "id": "N04",
+      "stream": "N",
+      "title": "Observe a selected macOS surface",
+      "baseRequires": [
+        "K09"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "K09"
+      ],
+      "next": [
+        "V06",
+        "B03"
+      ],
+      "rank": 3,
+      "expertise": [
+        "A",
+        "D"
+      ],
+      "paths": [
+        "apps/macos",
+        "tests/N04"
+      ],
+      "spec": "SPEC.md:318-330",
+      "refs": [
+        "F06",
+        "F27",
+        "F28",
+        "E07",
+        "S11",
+        "PRD-04",
+        "Q09"
+      ],
+      "input": "Use K01 accepted and rejected examples with its own local receiver. Use the platform build tools.",
+      "positive": "Use Swift for installed functions. Expose the selected scope and stop control. Detect the missing file without observing another window.",
+      "negative": "Withdraw permission or switch the input target. Stop capture and discard temporary content. A browser test cannot pass this case. With device-only consent send nothing to AWS.",
+      "run": "make case ID=N04",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/N04",
+      "needsDevice": false
+    },
+    {
+      "id": "K10",
+      "stream": "K",
+      "title": "Share the gate lock, row security and outbox",
+      "baseRequires": [
+        "K03"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "K03"
+      ],
+      "next": [
+        "K04",
+        "K05",
+        "K08"
+      ],
+      "rank": 4,
+      "expertise": [
+        "A",
+        "B",
+        "D"
+      ],
+      "paths": [
+        "server/gates",
+        "server/outbox",
+        "tests/K10",
+        "server/migrations/K10"
+      ],
+      "spec": "SPEC.md:218-247",
+      "refs": [
+        "H06",
+        "H07",
+        "H08",
+        "H09",
+        "F08",
+        "F25",
+        "S05",
+        "Q09",
+        "Q14"
+      ],
+      "input": "Use isolated examples and a fixed time. Use no live credentials.",
+      "positive": "Lock in the order account, Task, operation. Stop, revocation and cancellation take the lock of their scope. Dispatch takes all three. Create the operation gate row when C05 persists the operation_key. Set requester_id, owner_id, account_id and agent_id with SET LOCAL for row security. Own the prevention record store outside the restore set and check it before reads, reindexing and sends. Each producer writes its record in the same transaction as its change: deletion by M04, unsharing by M02, revocation by K04, stop by K06 and possible send by C07. If the record write fails, the change does not commit. Provide a delivery outbox with a dedup key and a PushTransport interface: send returns accepted, confirmed_failure or unknown, and withdraw removes a visible alert.",
+      "negative": "Serialize stop and dispatch in one scope. If the stop commits first, refuse the dispatch. If the dispatch commits first, still commit the stop, keep the prior send and block every later attempt. A new table without row security fails its test. A non-owner role cannot bypass row security. Two owners on one account and agent cannot read each other's rows. Data with no Connected account stays isolated by owner. Deny when the prevention store is unreachable, uninitialized or locked for restore. An empty store denies nothing.",
+      "run": "make case ID=K10",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/K10",
+      "needsDevice": false
+    },
+    {
+      "id": "K04",
+      "stream": "K",
+      "title": "Enforce each account grant at the API",
+      "baseRequires": [
+        "K10"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "K10"
+      ],
+      "next": [
+        "C01",
+        "K06",
+        "K07"
+      ],
+      "rank": 5,
+      "expertise": [
+        "A",
+        "B"
+      ],
+      "paths": [
+        "server/access",
+        "tests/K04",
+        "server/migrations/K04"
+      ],
+      "spec": "SPEC.md:87-111",
+      "refs": [
+        "H09",
+        "F01",
+        "F08",
+        "F15",
+        "S07",
+        "PRD-01",
+        "PRD-05",
+        "Q09"
+      ],
+      "input": "Use isolated examples and a fixed time. Use no live credentials.",
+      "positive": "Use Google OpenID Connect and separate OAuth grants. Start with headers and calendar reads. Ask separately for body access and at first write. Expose time zone, quiet hours, scopes and history. Accept one supplied item after refusal. Register AuthorityChecker policies. Separate collection, device-only processing, AWS processing, external model use and sharing for each data type, purpose and recipient. Write each revocation to the K10 prevention store.",
+      "negative": "Reject a work read under personal access. Revoke one session offline. Deny at use even if the notice arrives late. Never show tokens in a trace. A file name, transcript, extract or summary cannot bypass the original restriction.",
+      "run": "make case ID=K04",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/K04",
+      "needsDevice": false
+    },
+    {
+      "id": "K05",
+      "stream": "K",
+      "title": "Reserve the maximum before a call",
+      "baseRequires": [
+        "K10"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "K10"
+      ],
+      "next": [
+        "C13",
+        "C06"
+      ],
+      "rank": 5,
+      "expertise": [
+        "A",
+        "D"
+      ],
+      "paths": [
+        "server/cost",
+        "tests/K05",
+        "server/migrations/K05"
+      ],
+      "spec": "SPEC.md:345-356",
+      "refs": [
+        "F34",
+        "S12",
+        "Q10",
+        "H05"
+      ],
+      "input": "Use isolated examples and a fixed time. Use no live credentials.",
+      "positive": "Keep new cash at USD 0. Cap isolated API credits at USD 60 and other service funds at USD 20, including USD 8 shared. Divide personal cents down over 120 days of use. At the limit defer exploration and expensive generation first and keep funded Verification.",
+      "negative": "At 12 of 20 cents, admit only one of two 5-cent calls. Allow equality. Hold uncertain usage. Block unknown maxima, paid spillover and unconfirmed credit.",
+      "run": "make case ID=K05",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/K05",
+      "needsDevice": false
+    },
+    {
+      "id": "K08",
+      "stream": "K",
+      "title": "Isolate untrusted code and sites",
+      "baseRequires": [
+        "K10"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "K10"
+      ],
+      "next": [
+        "W07",
+        "W03",
+        "V02",
+        "W29"
+      ],
+      "rank": 5,
+      "expertise": [
+        "A",
+        "D"
+      ],
+      "paths": [
+        "server/sandbox",
+        "compose/K08.yaml",
+        "tests/K08",
+        "server/migrations/K08"
+      ],
+      "spec": "SPEC.md:238-247",
+      "refs": [
+        "F27",
+        "F28",
+        "S09",
+        "S12",
+        "Q09"
+      ],
+      "input": "Use isolated examples and a fixed time. Use no live credentials.",
+      "positive": "Run untrusted code and sites in an environment per owner, agent, account and Task. Keep cookies, downloads and temporary files apart. Block credentials, internal networks and product storage.",
+      "negative": "Inject a cleanup failure and never reuse that environment. Reach the metadata endpoint, the database or another Task's download and get zero access.",
+      "run": "make case ID=K08",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/K08",
+      "needsDevice": false
+    },
+    {
+      "id": "C01",
+      "stream": "C",
+      "title": "Read the permitted Google revisions",
+      "baseRequires": [
+        "K02",
+        "K04"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "K02",
+        "K04"
+      ],
+      "next": [
+        "C02"
+      ],
+      "rank": 6,
+      "expertise": [
+        "A"
+      ],
+      "paths": [
+        "server/google/read",
+        "tests/C01",
+        "server/migrations/C01"
+      ],
+      "spec": "SPEC.md:87-111",
+      "refs": [
+        "H01",
+        "F01",
+        "F03",
+        "F04",
+        "S01",
+        "PRD-02",
+        "Q05"
+      ],
+      "input": "Use demo-user, demo-personal, demo-calendar and cal-42 r7. Start with mail-2 r2 and read-only proposal rights.",
+      "positive": "Use the official gwscli adapter first with synthetic responses. Read all pages, thread detail and author time zones. Reconcile duplicates, late updates and a 15-minute poll.",
+      "negative": "Test header-only access, deletion, 404, 410, empty pages with a token and missing fields. Report gaps. Do not execute quoted commands or follow an unapproved redirect. With body-only access, use no attachment marker.",
+      "run": "make case ID=C01",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/C01",
+      "needsDevice": false
+    },
+    {
+      "id": "K06",
+      "stream": "K",
+      "title": "Stop work without the worker",
+      "baseRequires": [
+        "K04"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "K04"
+      ],
+      "next": [
+        "C13",
+        "M04",
+        "C05"
+      ],
+      "rank": 6,
+      "expertise": [
+        "A",
+        "D"
+      ],
+      "paths": [
+        "server/control",
+        "tests/K06",
+        "server/migrations/K06"
+      ],
+      "spec": "SPEC.md:194-247",
+      "refs": [
+        "H07",
+        "H09",
+        "F08",
+        "F29",
+        "F30",
+        "S05",
+        "S10",
+        "Q14",
+        "PRD-09"
+      ],
+      "input": "Use isolated examples and a fixed time. Use no live credentials.",
+      "positive": "Keep status, evidence, issue reports and a durable stop on the control API. Keep permitted reads available without execution funds. Preserve accepted results. Write the stop under the K10 gate lock. Write each stop to the K10 prevention store.",
+      "negative": "Without the worker, persist a stop and block queued dispatch on restart. Without durable control, acknowledge no stop. C07 tests the final send boundary.",
+      "run": "make case ID=K06",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/K06",
+      "needsDevice": false
+    },
+    {
+      "id": "K07",
+      "stream": "K",
+      "title": "Return evidence for the requested time",
+      "baseRequires": [
+        "K04"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "K04"
+      ],
+      "next": [
+        "C02",
+        "M01"
+      ],
+      "rank": 6,
+      "expertise": [
+        "B",
+        "C"
+      ],
+      "paths": [
+        "server/evidence",
+        "tests/K07",
+        "server/migrations/K07"
+      ],
+      "spec": "SPEC.md:113-139",
+      "refs": [
+        "H01",
+        "H02",
+        "F09",
+        "F12",
+        "S02",
+        "Q04"
+      ],
+      "input": "Use isolated examples and a fixed time. Use no live credentials.",
+      "positive": "Keep Claim, speaker, Provenance and Observed state separate. Return applied IDs, known_at, valid_at, conflicts and expiry. Use Task context only after delegation. End a knowledge_interval without keeping the deleted value. Keep per-agent field grants on one source revision.",
+      "negative": "With one read missing, do not infer agreement. A newer announcement never changes the observed calendar. Reject expired authority. Never fill a field from another agent's grant. Drop a late response after withdrawal.",
+      "run": "make case ID=K07",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/K07",
+      "needsDevice": false
+    },
+    {
+      "id": "C02",
+      "stream": "C",
+      "title": "Wait for the complete refresh",
+      "baseRequires": [
+        "C01",
+        "K07"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "C01",
+        "K07"
+      ],
+      "next": [
+        "C03"
+      ],
+      "rank": 7,
+      "expertise": [
+        "B",
+        "C"
+      ],
+      "paths": [
+        "server/calendar/evidence",
+        "tests/C02",
+        "server/migrations/C02"
+      ],
+      "spec": "SPEC.md:288-297",
+      "refs": [
+        "H01",
+        "H02",
+        "F03",
+        "F04",
+        "F12",
+        "F20",
+        "S02",
+        "Q04"
+      ],
+      "input": "Use demo-user, demo-personal, demo-calendar and cal-42 r7. Start with mail-2 r2 and read-only proposal rights.",
+      "positive": "At 11:00 request r1 with m1 and e1. Wait for both at 11:03. Suppress if the user fixed the event at 10:50. Otherwise return the mismatch once.",
+      "negative": "At m1 and e0 wait. A failed read gives a gap, not suppression or a Proposal. An older duplicate cannot reverse the result.",
+      "run": "make case ID=C02",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/C02",
+      "needsDevice": false
+    },
+    {
+      "id": "C13",
+      "stream": "C",
+      "title": "Show account access, usage and independent controls",
+      "baseRequires": [
+        "C00",
+        "K05",
+        "K06"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "C00",
+        "K05",
+        "K06"
+      ],
+      "next": [
+        "C12"
+      ],
+      "rank": 7,
+      "expertise": [
+        "A",
+        "C"
+      ],
+      "paths": [
+        "apps/web/access",
+        "apps/web/cost",
+        "apps/web/control",
+        "tests/C13"
+      ],
+      "spec": "SPEC.md:87-111",
+      "refs": [
+        "F01",
+        "F08",
+        "F15",
+        "F34",
+        "S07",
+        "S10",
+        "S12",
+        "Q10",
+        "Q14"
+      ],
+      "input": "Use demo-user, demo-personal, demo-calendar and cal-42 r7. Start with mail-2 r2 and read-only proposal rights.",
+      "positive": "Bind the shell to current grants, coverage, history, remaining funds, status, proof, reports and durable stop. Show quiet hours and the next check. Accept one supplied item. Test refusal without the S00 web run.",
+      "negative": "Keep read and direct edit routes after write denial. Show blocked or pending reads separately. Do not acknowledge a stop during control loss. Use K01 examples, not the S00 web replay.",
+      "run": "make case ID=C13",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/C13",
+      "needsDevice": false
+    },
+    {
+      "id": "M01",
+      "stream": "M",
+      "title": "Retrieve the right source and exception",
+      "baseRequires": [
+        "K07"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "K07"
+      ],
+      "next": [
+        "M02",
+        "M03",
+        "W02"
+      ],
+      "rank": 7,
+      "expertise": [
+        "B"
+      ],
+      "paths": [
+        "server/memory",
+        "tests/M01",
+        "server/migrations/M01"
+      ],
+      "spec": "SPEC.md:113-139",
+      "refs": [
+        "F09",
+        "F10",
+        "F11",
+        "F12",
+        "S06",
+        "S09",
+        "PRD-05",
+        "Q04"
+      ],
+      "input": "Use two accounts, two agents, namesakes, a corrected notice and an isolated backup.",
+      "positive": "Use exact IDs then scoped substring search. Return only permitted originals, corrections and intervals. Resolve confirmed namesakes. Restore the general preference after expiry. Never persist an inferred preference without confirmation. Store per-field dependencies. Two independent sources differ from two inputs to one sum. Keep an open-ended exception within its Task.",
+      "negative": "Ask about namesakes. Deny hints from another agent or account. Test paraphrases and conflicts on held-out queries before any index change. Without an answer about the period, keep the usual preference.",
+      "run": "make case ID=M01",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/M01",
+      "needsDevice": false
+    },
+    {
+      "id": "C03",
+      "stream": "C",
+      "title": "Defer one useful Proposal",
+      "baseRequires": [
+        "C02"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "C02"
+      ],
+      "next": [
+        "C04"
+      ],
+      "rank": 8,
+      "expertise": [
+        "C"
+      ],
+      "paths": [
+        "server/calendar/decision",
+        "tests/C03",
+        "server/migrations/C03"
+      ],
+      "spec": "SPEC.md:153-180",
+      "refs": [
+        "H03",
+        "F05",
+        "F17",
+        "F19",
+        "F20",
+        "S01",
+        "S02",
+        "PRD-02",
+        "PRD-06",
+        "Q01",
+        "Q11"
+      ],
+      "input": "Use demo-user, demo-personal, demo-calendar and cal-42 r7. Start with mail-2 r2 and read-only proposal rights.",
+      "positive": "Wait through the meeting. Read again at 11:00. By 11:05 show January 12, 16:00–17:00 instead of 14:00–15:00. Explain the retained duration.",
+      "negative": "Suppress a resolved mismatch. Group duplicate notices. Do not show an early alert or infer an end from the notice.",
+      "run": "make case ID=C03",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/C03",
+      "needsDevice": false
+    },
+    {
+      "id": "M02",
+      "stream": "M",
+      "title": "Change only the shared preference",
+      "baseRequires": [
+        "M01"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "M01"
+      ],
+      "next": [
+        "M04"
+      ],
+      "rank": 8,
+      "expertise": [
+        "A",
+        "B"
+      ],
+      "paths": [
+        "server/sharing",
+        "tests/M02",
+        "server/migrations/M02"
+      ],
+      "spec": "SPEC.md:113-151",
+      "refs": [
+        "H09",
+        "F13",
+        "F14",
+        "S06",
+        "E08",
+        "PRD-05",
+        "Q09"
+      ],
+      "input": "Use two accounts, two agents, namesakes, a corrected notice and an isolated backup.",
+      "positive": "Show affected accounts and agents. Share only the named preference. Update all allowed copies on correction. Remove one recipient without changing the others. Write each unsharing to the K10 prevention store.",
+      "negative": "Withdraw one grant during a read. Block the dependent preview and decision immediately. An independent source stays available.",
+      "run": "make case ID=M02",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/M02",
+      "needsDevice": false
+    },
+    {
+      "id": "M03",
+      "stream": "M",
+      "title": "Search supplied files without inbox access",
+      "baseRequires": [
+        "M01",
+        "K02"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "M01",
+        "K02"
+      ],
+      "next": [
+        "M04",
+        "W01",
+        "W04"
+      ],
+      "rank": 8,
+      "expertise": [
+        "A",
+        "B"
+      ],
+      "paths": [
+        "server/library",
+        "compose/M03.yaml",
+        "tests/M03",
+        "server/migrations/M03"
+      ],
+      "spec": "SPEC.md:87-151",
+      "refs": [
+        "F02",
+        "F10",
+        "F11",
+        "S07",
+        "S08",
+        "PRD-02",
+        "PRD-10",
+        "Q04",
+        "dots",
+        "O14"
+      ],
+      "input": "Use two accounts, two agents, namesakes, a corrected notice and an isolated backup.",
+      "positive": "Attach a photo, video, link or document to a topic. Find the original by date and person. Use permitted private S3 revisions with a local test adapter.",
+      "negative": "Name an unreadable attachment and keep the request. Stop search or withdraw access. Give no preview from an old link. Forwarding one message grants no inbox read.",
+      "run": "make case ID=M03",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/M03",
+      "needsDevice": false
+    },
+    {
+      "id": "C04",
+      "stream": "C",
+      "title": "Test S00 at the public API first",
+      "baseRequires": [
+        "C03"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "C03"
+      ],
+      "next": [
+        "C05",
+        "W01"
+      ],
+      "rank": 9,
+      "expertise": [
+        "A",
+        "C"
+      ],
+      "paths": [
+        "server/responses",
+        "tests/C04",
+        "server/migrations/C04"
+      ],
+      "spec": "SPEC.md:156-159",
+      "refs": [
+        "H04",
+        "F15",
+        "F21",
+        "F22",
+        "F24",
+        "S00",
+        "S05",
+        "PRD-01",
+        "PRD-02",
+        "Q15"
+      ],
+      "input": "Use demo-user, demo-personal, demo-calendar and cal-42 r7. Start with mail-2 r2 and read-only proposal rights.",
+      "positive": "First run the failing S00 read through the public API and K01 receiver. Return the current change, evidence, cost, effects and limits. Expect zero writes on view. Add scoped response tests one at a time.",
+      "negative": "A view creates no Task. A stale response changes nothing. Reject once, defer and block a topic separately. Return no private title. No web build or browser in this test.",
+      "run": "make case ID=C04",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/C04",
+      "needsDevice": false
+    },
+    {
+      "id": "M04",
+      "stream": "M",
+      "title": "Forget across backups and devices",
+      "baseRequires": [
+        "M02",
+        "M03",
+        "K06"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "M02",
+        "M03",
+        "K06"
+      ],
+      "next": [
+        "M05",
+        "M06",
+        "W07",
+        "W23",
+        "V02"
+      ],
+      "rank": 9,
+      "expertise": [
+        "B",
+        "D"
+      ],
+      "paths": [
+        "server/retention",
+        "tests/restore",
+        "tests/M04",
+        "server/migrations/M04"
+      ],
+      "spec": "SPEC.md:130-152",
+      "refs": [
+        "H09",
+        "F13",
+        "F14",
+        "S06",
+        "S07",
+        "Q09",
+        "Q13"
+      ],
+      "input": "Use two accounts, two agents, namesakes, a corrected notice and an isolated backup.",
+      "positive": "Block reuse now. Target cleanup in 24 hours. Expire backups within seven days or sooner. Keep prevention outside restore. Separate 30 days after Task closure for proof from 30 days after deletion for content-free history. Write prevention records to the K10 store.",
+      "negative": "Restore an old snapshot. Deny reads, indexes and sends until current prevention records apply. No receipt access for support. Treat offline copies as unknown. Test that forgetting a correction never restores the superseded Claim. Delete the conversation behind one input of a sum and invalidate the total and its draft. With an independent direct record, recompute from it. A yes to a summary is not independent.",
+      "run": "make case ID=M04",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/M04",
+      "needsDevice": false
+    },
+    {
+      "id": "C05",
+      "stream": "C",
+      "title": "Delegate once and preserve the goal",
+      "baseRequires": [
+        "C04",
+        "K06"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "C04",
+        "K06"
+      ],
+      "next": [
+        "C06",
+        "D07"
+      ],
+      "rank": 10,
+      "expertise": [
+        "C",
+        "D"
+      ],
+      "paths": [
+        "server/delegation",
+        "tests/C05",
+        "server/migrations/C05"
+      ],
+      "spec": "SPEC.md:190-205",
+      "refs": [
+        "H04",
+        "H05",
+        "F24",
+        "F25",
+        "S03",
+        "S05",
+        "PRD-08",
+        "Q09"
+      ],
+      "input": "Use demo-user, demo-personal, demo-calendar and cal-42 r7. Start with mail-2 r2 and read-only proposal rights.",
+      "positive": "Compare open state and revision atomically. Bind one Task. Persist a dependency plan with expected proof and checkpoints. Continue independent eligible steps. Assign operation_key, operation_revision and intent to each effect step from the authorized instruction and intended effect. Reuse the key for the same request through a new conversation, agent or Task. Ask when the intended number of sends is unclear.",
+      "negative": "Race two accepts and return one Task. Refuse cyclic plans, unknown operations and stale approvals. Stop before dispatch gives zero sends.",
+      "run": "make case ID=C05",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/C05",
+      "needsDevice": false
+    },
+    {
+      "id": "M05",
+      "stream": "M",
+      "title": "Pause, disconnect or delete one agent",
+      "baseRequires": [
+        "M04"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "M04"
+      ],
+      "next": [
+        "W18",
+        "W31",
+        "W08",
+        "W11",
+        "V07"
+      ],
+      "rank": 10,
+      "expertise": [
+        "A",
+        "B"
+      ],
+      "paths": [
+        "server/lifecycle",
+        "tests/M05",
+        "server/migrations/M05"
+      ],
+      "spec": "SPEC.md:87-151",
+      "refs": [
+        "H09",
+        "F08",
+        "F13",
+        "F14",
+        "S06",
+        "S07",
+        "PRD-05",
+        "PRD-10",
+        "Q13"
+      ],
+      "input": "Use two accounts, two agents, namesakes, a corrected notice and an isolated backup.",
+      "positive": "Preview effects. Pause new reads, alerts and execution. On removal clear exclusive Memory, transcripts and drafts. Show the deletion notice only for the applicable removal.",
+      "negative": "Keep an unrelated account active. Do not restore old links or approvers. Recheck authority before resume. A missing phone cannot open cached data.",
+      "run": "make case ID=M05",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/M05",
+      "needsDevice": false
+    },
+    {
+      "id": "M06",
+      "stream": "M",
+      "title": "Expire covered Google data independently",
+      "baseRequires": [
+        "M04"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "M04"
+      ],
+      "next": [
+        "W24",
+        "V07"
+      ],
+      "rank": 10,
+      "expertise": [
+        "A",
+        "B"
+      ],
+      "paths": [
+        "server/google/retention",
+        "tests/google_expiry",
+        "tests/M06",
+        "server/migrations/M06"
+      ],
+      "spec": "SPEC.md:339-344",
+      "refs": [
+        "F13",
+        "F14",
+        "S06",
+        "S07",
+        "Q09",
+        "Q13"
+      ],
+      "input": "Use two accounts, two agents, namesakes, a corrected notice and an isolated backup.",
+      "positive": "Start a 45-day Task with a day-one Google Technical Information index. Use a controlled clock. Apply the independent 30-day maximum where applicable to every derivative. Keep only permitted proof under the shortest limit.",
+      "negative": "Extending the Task cannot reset this clock. Revoke or disconnect early and purge prohibited copies including backups. No retrieval, regeneration or disclosure after expiry. Test store by store.",
+      "run": "make case ID=M06",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/M06",
+      "needsDevice": false
+    },
+    {
+      "id": "W01",
+      "stream": "W",
+      "title": "Find useful private work",
+      "baseRequires": [
+        "M03",
+        "C04",
+        "C00"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "M03",
+        "C04",
+        "C00"
+      ],
+      "next": [
+        "W05",
+        "W14",
+        "W25",
+        "W19"
+      ],
+      "rank": 10,
+      "expertise": [
+        "A",
+        "C"
+      ],
+      "paths": [
+        "server/discovery",
+        "apps/web/brief",
+        "tests/W01",
+        "server/migrations/W01"
+      ],
+      "spec": "SPEC.md:153-179",
+      "refs": [
+        "F17",
+        "F18",
+        "F19",
+        "S11",
+        "E03",
+        "PRD-02",
+        "PRD-06",
+        "Q01",
+        "Q02"
+      ],
+      "input": "Use the cited acceptance fixtures and a synthetic destination. Record before and after values by revision.",
+      "positive": "Separate discovery, direct instructions and monitoring. Detect the user's promise, a reply due after 24 hours, a confirmed urgent deadline, travel gaps and net savings.",
+      "negative": "Suppress answered mail, quotes and third-party promises. Retire candidate-only reads after seven days without evidence. No unsolicited send, purchase or enrollment.",
+      "run": "make case ID=W01",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/W01",
+      "needsDevice": false
+    },
+    {
+      "id": "C06",
+      "stream": "C",
+      "title": "Bind approval to the exact change",
+      "baseRequires": [
+        "C05",
+        "K05"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "C05",
+        "K05"
+      ],
+      "next": [
+        "C07",
+        "D01",
+        "D02",
+        "W02"
+      ],
+      "rank": 11,
+      "expertise": [
+        "C",
+        "D"
+      ],
+      "paths": [
+        "server/approval",
+        "tests/C06",
+        "server/migrations/C06"
+      ],
+      "spec": "SPEC.md:206-225",
+      "refs": [
+        "H05",
+        "H06",
+        "F21",
+        "F22",
+        "F25",
+        "S00",
+        "S03",
+        "PRD-08",
+        "Q15"
+      ],
+      "input": "Use demo-user, demo-personal, demo-calendar and cal-42 r7. Start with mail-2 r2 and read-only proposal rights.",
+      "positive": "Bind the exact before and after values, zone, recipients, rights, cost and side effects in the API response. Record delegation separately. Require both approval and current grants. Permit only the exact direct instruction. Bind the approval to the step's operation_key and operation_revision.",
+      "negative": "Permission alone, approval alone, praise and delegation produce no write. Invalidate at ten minutes or earlier loss of scope. Never carry approval across a changed value.",
+      "run": "make case ID=C06",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/C06",
+      "needsDevice": false
+    },
+    {
+      "id": "D07",
+      "stream": "D",
+      "title": "Preserve the goal across speech and text",
+      "baseRequires": [
+        "C05"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "C05"
+      ],
+      "next": [
+        "D10",
+        "D11",
+        "D12"
+      ],
+      "rank": 11,
+      "expertise": [
+        "C",
+        "D"
+      ],
+      "paths": [
+        "server/voice",
+        "tests/D07",
+        "server/migrations/D07"
+      ],
+      "spec": "SPEC.md:141-150",
+      "refs": [
+        "F07",
+        "F16",
+        "E06",
+        "S05",
+        "Q16",
+        "Pickle",
+        "P04"
+      ],
+      "input": "Use K01 examples with one account and separate sessions. Compare surface events and independent receiver records.",
+      "positive": "Keep one Task. Replace three with four. Stop speech and collection on request. Retain a transcript by default. Play only a voice note the user chose to keep. Emit an H09 deletion event for derived Memory.",
+      "negative": "Delete audio alone, then the conversation. Keep the transcript only in the first case. Do not send, record calls or reuse the superseded number. B06 checks derived Memory with the clients. With transcript-only consent send zero audio. With device-only consent send nothing to AWS.",
+      "run": "make case ID=D07",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/D07",
+      "needsDevice": false
+    },
+    {
+      "id": "W18",
+      "stream": "W",
+      "title": "Inspect Memory and the library on PC web",
+      "baseRequires": [
+        "M05",
+        "C00"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "M05",
+        "C00"
+      ],
+      "next": [
+        "B04",
+        "B11",
+        "B12"
+      ],
+      "rank": 11,
+      "expertise": [
+        "A",
+        "B"
+      ],
+      "paths": [
+        "apps/web/memory",
+        "apps/web/library",
+        "tests/W18"
+      ],
+      "spec": "SPEC.md:113-151",
+      "refs": [
+        "F09",
+        "F10",
+        "F11",
+        "F12",
+        "S06",
+        "S09",
+        "Q04"
+      ],
+      "input": "Use the cited acceptance fixtures and a synthetic destination. Record before and after values by revision.",
+      "positive": "Show the original, speaker, active exception and search result. Find library items by date and person.",
+      "negative": "Show no private hint in search, archive or copies. Keep permitted independent evidence visible.",
+      "run": "make case ID=W18",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/W18",
+      "needsDevice": false
+    },
+    {
+      "id": "W31",
+      "stream": "W",
+      "title": "Manage sharing and agents on PC web",
+      "baseRequires": [
+        "M05",
+        "C00"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "M05",
+        "C00"
+      ],
+      "next": [
+        "B04"
+      ],
+      "rank": 11,
+      "expertise": [
+        "A",
+        "B"
+      ],
+      "paths": [
+        "apps/web/sharing",
+        "apps/web/agents",
+        "tests/W31"
+      ],
+      "spec": "SPEC.md:113-151",
+      "refs": [
+        "F13",
+        "F14",
+        "S06",
+        "S07",
+        "PRD-05",
+        "Q13"
+      ],
+      "input": "Use the cited acceptance fixtures and a synthetic destination. Record before and after values by revision.",
+      "positive": "Preview each affected agent. Distinguish unshare, forget, pause, disconnect and delete. Show pending cleanup, the toast and per-store progress.",
+      "negative": "Keep other grants and permitted independent evidence. Do not represent expired authentication as deletion.",
+      "run": "make case ID=W31",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/W31",
+      "needsDevice": false
+    },
+    {
+      "id": "C07",
+      "stream": "C",
+      "title": "Change only the current event",
+      "baseRequires": [
+        "C06"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "C06"
+      ],
+      "next": [
+        "C08",
+        "W23"
+      ],
+      "rank": 12,
+      "expertise": [
+        "A",
+        "D"
+      ],
+      "paths": [
+        "server/google/change",
+        "server/dispatch",
+        "tests/C07",
+        "server/migrations/C07"
+      ],
+      "spec": "SPEC.md:218-246",
+      "refs": [
+        "H06",
+        "H07",
+        "F25",
+        "F31",
+        "S00",
+        "S03",
+        "Q09"
+      ],
+      "input": "Use demo-user, demo-personal, demo-calendar and cal-42 r7. Start with mail-2 r2 and read-only proposal rights.",
+      "positive": "In one conditional transaction claim the operation_key and reserve cost. Recheck all sources, target, assignment and authority at dispatch. Serialize with stop. Persist the attempt before a possible effect. Permit 13:09:59 for a 13:00 approval with no earlier cutoff. Take the K10 gate lock with stop. Verify and claim the operation_key from H05 and H06. Never derive a key from a hash of target and arguments. Write each possible send to the K10 prevention store before the attempt.",
+      "negative": "At 13:10:00, earlier expiry, control loss or prior stop: no send. Inject mail-3 on the last page. Ask for the end at 17:00. Block an old decision, attendee change or missing correction link. Stop on 412. On HTTP 307 from A to B: A once, B never. Reject an incomplete attendee list. With notices approved, change only the target occurrence and infer no acceptance. Ask between two namesakes.",
+      "run": "make case ID=C07",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/C07",
+      "needsDevice": false
+    },
+    {
+      "id": "D01",
+      "stream": "D",
+      "title": "Continue PC work on iOS",
+      "baseRequires": [
+        "N01",
+        "C06"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "N01",
+        "C06"
+      ],
+      "next": [
+        "B09",
+        "D03",
+        "D08"
+      ],
+      "rank": 12,
+      "expertise": [
+        "A",
+        "C"
+      ],
+      "paths": [
+        "apps/ios/delivery",
+        "server/apns",
+        "tests/D01",
+        "server/migrations/D01"
+      ],
+      "spec": "SPEC.md:318-336",
+      "refs": [
+        "H03",
+        "H04",
+        "F15",
+        "F24",
+        "S03",
+        "S07",
+        "Q03",
+        "Q16"
+      ],
+      "input": "Use K01 examples with one account and separate sessions. Compare surface events and independent receiver records.",
+      "positive": "Use an opaque APNs background refresh through PushTransport. Fetch current access and revision before display, sound or vibration. Recheck on open. Show neutral text. Apply state_revision monotonically. Ignore an older revision. On a gap fetch current state and history.",
+      "negative": "Reject during delay or revoke the phone offline. Withdraw the stale alert. If the check fails, use the list, not a push success.",
+      "run": "make case ID=D01",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/D01",
+      "needsDevice": false
+    },
+    {
+      "id": "D02",
+      "stream": "D",
+      "title": "Continue PC work on Android",
+      "baseRequires": [
+        "N02",
+        "C06"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "N02",
+        "C06"
+      ],
+      "next": [
+        "B10",
+        "D03",
+        "D09"
+      ],
+      "rank": 12,
+      "expertise": [
+        "A",
+        "C"
+      ],
+      "paths": [
+        "apps/android/delivery",
+        "server/fcm",
+        "tests/D02",
+        "server/migrations/D02"
+      ],
+      "spec": "SPEC.md:318-336",
+      "refs": [
+        "H03",
+        "H04",
+        "F15",
+        "F24",
+        "S03",
+        "S07",
+        "Q03",
+        "Q16"
+      ],
+      "input": "Use K01 examples with one account and separate sessions. Compare surface events and independent receiver records.",
+      "positive": "Use an opaque FCM data message through PushTransport. Check before display and again on open. Return the result to the API and receiver. Apply state_revision monotonically. On a gap fetch current state and history.",
+      "negative": "Change accounts or reject during delay. Withhold all stale output. A missing wake is not proof of failure or delivery.",
+      "run": "make case ID=D02",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/D02",
+      "needsDevice": false
+    },
+    {
+      "id": "D10",
+      "stream": "D",
+      "title": "Correct speech on PC web",
+      "baseRequires": [
+        "D07",
+        "C00"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "D07",
+        "C00"
+      ],
+      "next": [
+        "B02",
+        "B01"
+      ],
+      "rank": 12,
+      "expertise": [
+        "C",
+        "D"
+      ],
+      "paths": [
+        "apps/web/voice",
+        "tests/D10"
+      ],
+      "spec": "SPEC.md:141-150",
+      "refs": [
+        "F07",
+        "F16",
+        "E06",
+        "Q16"
+      ],
+      "input": "Use K01 examples with one account and separate sessions. Compare surface events and independent receiver records.",
+      "positive": "Show active capture and a keyboard stop. Change three to four in the same Task. Compare the accepted transcript with the receiver.",
+      "negative": "No save without consent. No capture after stop, wrong microphone permission or takeover. Do not use the old instruction.",
+      "run": "make case ID=D10",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/D10",
+      "needsDevice": false
+    },
+    {
+      "id": "D11",
+      "stream": "D",
+      "title": "Correct speech on iOS",
+      "baseRequires": [
+        "D07",
+        "N01"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "D07",
+        "N01"
+      ],
+      "next": [
+        "B06",
+        "V03"
+      ],
+      "rank": 12,
+      "expertise": [
+        "C",
+        "D"
+      ],
+      "paths": [
+        "apps/ios/voice",
+        "tests/D11"
+      ],
+      "spec": "SPEC.md:141-150",
+      "refs": [
+        "F07",
+        "F16",
+        "E06",
+        "Q16"
+      ],
+      "input": "Use K01 examples with one account and separate sessions. Compare surface events and independent receiver records.",
+      "positive": "Test the same Task from text to voice and back with VoiceOver. Replace three with four and play only an explicitly saved note.",
+      "negative": "Revoke microphone access during speech. Stop collection immediately. A superseded value cannot reach the receiver.",
+      "run": "make case ID=D11",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/D11",
+      "needsDevice": false
+    },
+    {
+      "id": "D12",
+      "stream": "D",
+      "title": "Correct speech on Android",
+      "baseRequires": [
+        "D07",
+        "N02"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "D07",
+        "N02"
+      ],
+      "next": [
+        "B06",
+        "V04"
+      ],
+      "rank": 12,
+      "expertise": [
+        "C",
+        "D"
+      ],
+      "paths": [
+        "apps/android/voice",
+        "tests/D12"
+      ],
+      "spec": "SPEC.md:141-150",
+      "refs": [
+        "F07",
+        "F16",
+        "E06",
+        "Q16"
+      ],
+      "input": "Use K01 examples with one account and separate sessions. Compare surface events and independent receiver records.",
+      "positive": "Test text, speech and return with TalkBack. Send only the correction for four. Keep the same Task and transcript.",
+      "negative": "Stop capture on revocation. No playback after audio deletion. The obsolete value creates no action.",
+      "run": "make case ID=D12",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/D12",
+      "needsDevice": false
+    },
+    {
+      "id": "W02",
+      "stream": "W",
+      "title": "Use rules before model output",
+      "baseRequires": [
+        "M01",
+        "C06"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "M01",
+        "C06"
+      ],
+      "next": [
+        "W07",
+        "W10",
+        "W17",
+        "V08"
+      ],
+      "rank": 12,
+      "expertise": [
+        "B",
+        "C"
+      ],
+      "paths": [
+        "server/interpretation",
+        "tests/W02",
+        "server/migrations/W02"
+      ],
+      "spec": "SPEC.md:318-344",
+      "refs": [
+        "H02",
+        "H05",
+        "F10",
+        "F21",
+        "Q04",
+        "Q09",
+        "Q10"
+      ],
+      "input": "Use the cited acceptance fixtures and a synthetic destination. Record before and after values by revision.",
+      "positive": "Resolve known cases in code. Use the project OpenAI API adapter only for permitted interpretation or generation. Limit fields, retention and cost. Validate proposed arguments.",
+      "negative": "Ask about ambiguous identity. Block unapproved export, unclear retention or an unknown maximum. Model output cannot grant permission, extend expiry or run a tool. A file name, extract or summary cannot bypass a device-only or no-export rule.",
+      "run": "make case ID=W02",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/W02",
+      "needsDevice": false
+    },
+    {
+      "id": "C08",
+      "stream": "C",
+      "title": "Recover without a second effect",
+      "baseRequires": [
+        "C07"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "C07"
+      ],
+      "next": [
+        "C09",
+        "C11",
+        "C14",
+        "W03",
+        "W05",
+        "W14"
+      ],
+      "rank": 13,
+      "expertise": [
+        "B",
+        "D"
+      ],
+      "paths": [
+        "server/verification",
+        "tests/C08",
+        "server/migrations/C08"
+      ],
+      "spec": "SPEC.md:223-261",
+      "refs": [
+        "H07",
+        "H08",
+        "F29",
+        "F30",
+        "F31",
+        "F32",
+        "S04",
+        "S05",
+        "PRD-09",
+        "Q08",
+        "Q09"
+      ],
+      "input": "Use demo-user, demo-personal, demo-calendar and cal-42 r7. Start with mail-2 r2 and read-only proposal rights.",
+      "positive": "Reconcile by permitted reads only. Distinguish no attempt, applied, terminal non-application and unknown. Keep goal, request, Actor and count separate. Allow a first attempt only if no earlier send remains possible and all checks still pass. At 13:11 verify a 13:09 send with read access after the approval expired.",
+      "negative": "Crash after reservation. Drop a reply before or after an effect. Keep an uncertain operation locked across Tasks. Never retry on timeout. After terminal non-application require fresh approval. Stop reads at the authorized limit.",
+      "run": "make case ID=C08",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/C08",
+      "needsDevice": false
+    },
+    {
+      "id": "W07",
+      "stream": "W",
+      "title": "Reopen reports, tables and code by revision",
+      "baseRequires": [
+        "W02",
+        "M04",
+        "C00",
+        "K08"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "W02",
+        "M04",
+        "C00",
+        "K08"
+      ],
+      "next": [
+        "W08",
+        "W25",
+        "W28",
+        "W09",
+        "W13",
+        "W15"
+      ],
+      "rank": 13,
+      "expertise": [
+        "B",
+        "D"
+      ],
+      "paths": [
+        "server/artifacts",
+        "apps/web/artifacts",
+        "tests/W07",
+        "server/migrations/W07"
+      ],
+      "spec": "SPEC.md:248-261",
+      "refs": [
+        "F02",
+        "F26",
+        "F32",
+        "E04",
+        "E05",
+        "PRD-10",
+        "Q15",
+        "dots",
+        "O08"
+      ],
+      "input": "Use the cited acceptance fixtures and a synthetic destination. Record before and after values by revision.",
+      "positive": "Create and edit reports, tables and code. Store each revision with a link. Open each revision from its link. Compare content and required fields with the original. Run code only in K08.",
+      "negative": "Reject a description without a working output. Keep missing sources visible. Do not substitute an earlier revision or count unreadable files.",
+      "run": "make case ID=W07",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/W07",
+      "needsDevice": false
+    },
+    {
+      "id": "W23",
+      "stream": "W",
+      "title": "Forget the correction without restoring 16:00",
+      "baseRequires": [
+        "M04",
+        "C07"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "M04",
+        "C07"
+      ],
+      "next": [
+        "B04",
+        "V13"
+      ],
+      "rank": 13,
+      "expertise": [
+        "B",
+        "C"
+      ],
+      "paths": [
+        "tests/correction_forget",
+        "tests/W23"
+      ],
+      "spec": "SPEC.md:130-137",
+      "refs": [
+        "H02",
+        "F12",
+        "F13",
+        "F14",
+        "S03",
+        "S06",
+        "Q04",
+        "Q09",
+        "Q13"
+      ],
+      "input": "Use the cited acceptance fixtures and a synthetic destination. Record before and after values by revision.",
+      "positive": "Apply S03 then S06 in one run. Correct 16:00 to 17:00 and forget the correction. Without independent current evidence, report unknown now. A permitted known_at before correction can return 16:00.",
+      "negative": "Repeat immediately, after resync and after restoring an older backup. No 16:00 Proposal or 17:00 disclosure. Deny historical access after withdrawal. Preserve unrelated events.",
+      "run": "make case ID=W23",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/W23",
+      "needsDevice": false
+    },
+    {
+      "id": "C09",
+      "stream": "C",
+      "title": "Resume only eligible steps",
+      "baseRequires": [
+        "C08"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "C08"
+      ],
+      "next": [
+        "B02",
+        "D04",
+        "D05",
+        "V02",
+        "W09",
+        "W10",
+        "W11",
+        "W13",
+        "W17",
+        "C10",
+        "C15"
+      ],
+      "rank": 14,
+      "expertise": [
+        "A",
+        "D"
+      ],
+      "paths": [
+        "server/restart",
+        "tests/C09",
+        "server/migrations/C09"
+      ],
+      "spec": "SPEC.md:194-247",
+      "refs": [
+        "H07",
+        "H09",
+        "F29",
+        "F30",
+        "S05",
+        "S10",
+        "PRD-04",
+        "PRD-09",
+        "Q08",
+        "Q14"
+      ],
+      "input": "Use demo-user, demo-personal, demo-calendar and cal-42 r7. Start with mail-2 r2 and read-only proposal rights.",
+      "positive": "Close the app after one effect. Preserve checkpoints. Recheck locks, assignment, revocation, stop and possible sends before recovery. Reopen an incorrect closure with its history.",
+      "negative": "Stop before and after dispatch with the worker down: zero and one prior send respectively. Lose control after restart: no new send or false stop. Never revive a stopped step.",
+      "run": "make case ID=C09",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/C09",
+      "needsDevice": false
+    },
+    {
+      "id": "C11",
+      "stream": "C",
+      "title": "Pass S00 through the API and receiver",
+      "baseRequires": [
+        "C08"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "C08"
+      ],
+      "next": [
+        "C12"
+      ],
+      "rank": 14,
+      "expertise": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "paths": [
+        "tests/api_calendar",
+        "tests/C11"
+      ],
+      "spec": "SPEC.md:288-298",
+      "refs": [
+        "S00",
+        "F22",
+        "F25",
+        "F32",
+        "Q09"
+      ],
+      "input": "Use demo-user, demo-personal, demo-calendar and cal-42 r7. Start with mail-2 r2 and read-only proposal rights.",
+      "positive": "Run only the API, worker, state store and synthetic providers. Add write scope and explicit approval. Match exactly one attempt, arrival and effect at the independent receiver and the Jan 12 16:00–17:00 source reread.",
+      "negative": "With neither grant nor approval, or only one, expect zero sends. With headers alone, expect no inferred start. Fail if a web build, browser or mobile app is necessary.",
+      "run": "make case ID=C11",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/C11",
+      "needsDevice": false
+    },
+    {
+      "id": "C14",
+      "stream": "C",
+      "title": "Order results by step revision",
+      "baseRequires": [
+        "C08"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "C08"
+      ],
+      "next": [
+        "C12",
+        "W21"
+      ],
+      "rank": 14,
+      "expertise": [
+        "B",
+        "D"
+      ],
+      "paths": [
+        "server/history",
+        "tests/step_history",
+        "tests/C14",
+        "server/migrations/C14"
+      ],
+      "spec": "SPEC.md:81-85",
+      "refs": [
+        "H07",
+        "H08",
+        "S04",
+        "F29",
+        "F31",
+        "Q08"
+      ],
+      "input": "Use demo-user, demo-personal, demo-calendar and cal-42 r7. Start with mail-2 r2 and read-only proposal rights.",
+      "positive": "Keep state_revision increasing for each Task and step across restarts and reassignment. Send t1 terminal failure at 7, t2 pending at 8, then success at 9. Keep each attempt in its own history.",
+      "negative": "Deliver 8 before 7 and repeat 8 after 9. A newer verified_at cannot overwrite t2. On 7 to 9 or two different records at 8, fetch current permitted state and history. Never resend.",
+      "run": "make case ID=C14",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/C14",
+      "needsDevice": false
+    },
+    {
+      "id": "W03",
+      "stream": "W",
+      "title": "Return control for authentication",
+      "baseRequires": [
+        "C08",
+        "C00",
+        "K08"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "C08",
+        "C00",
+        "K08"
+      ],
+      "next": [
+        "W04",
+        "W22",
+        "B11",
+        "B12"
+      ],
+      "rank": 14,
+      "expertise": [
+        "A",
+        "D"
+      ],
+      "paths": [
+        "server/browser",
+        "apps/web/takeover",
+        "tests/W03",
+        "server/migrations/W03"
+      ],
+      "spec": "SPEC.md:224-261",
+      "refs": [
+        "F27",
+        "F28",
+        "S09",
+        "E02",
+        "PRD-03",
+        "Q09",
+        "Q16"
+      ],
+      "input": "Use the cited acceptance fixtures and a synthetic destination. Record before and after values by revision.",
+      "positive": "Use a temporary isolated browser only at an allowed site. Show account, site and controller. Stop input and observation before authentication. Recheck after explicit return. Use one K08 environment per Task.",
+      "negative": "Keep credentials out of records. For HTTP 307 after submission to A, observe one request to A and zero to B. Refuse unsafe routes before submission. Destroy the session. No input during takeover.",
+      "run": "make case ID=W03",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/W03",
+      "needsDevice": false
+    },
+    {
+      "id": "W05",
+      "stream": "W",
+      "title": "Compare delivered prices without ordering",
+      "baseRequires": [
+        "W01",
+        "C08"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "W01",
+        "C08"
+      ],
+      "next": [
+        "W06",
+        "W27"
+      ],
+      "rank": 14,
+      "expertise": [
+        "C",
+        "D"
+      ],
+      "paths": [
+        "server/shopping",
+        "apps/web/shopping",
+        "tests/W05",
+        "server/migrations/W05"
+      ],
+      "spec": "SPEC.md:288-307",
+      "refs": [
+        "F18",
+        "F21",
+        "F26",
+        "F32",
+        "S08",
+        "E01",
+        "PRD-02",
+        "Q06",
+        "Q15"
+      ],
+      "input": "Use the cited acceptance fixtures and a synthetic destination. Record before and after values by revision.",
+      "positive": "Rank KRW 48,000 before 45,000 plus 4,000. Remove stock and show 49,000. Treat restock monitoring as a separate delegation.",
+      "negative": "Unknown options, destination or costs do not prove a lowest price. Comparison creates no purchase, refund or subscription.",
+      "run": "make case ID=W05",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/W05",
+      "needsDevice": false
+    },
+    {
+      "id": "W08",
+      "stream": "W",
+      "title": "Keep shared results within current rights",
+      "baseRequires": [
+        "W07",
+        "M05"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "W07",
+        "M05"
+      ],
+      "next": [
+        "B04",
+        "B11",
+        "B12",
+        "V13"
+      ],
+      "rank": 14,
+      "expertise": [
+        "B",
+        "D"
+      ],
+      "paths": [
+        "server/artifact_access",
+        "apps/web/viewer",
+        "tests/W08",
+        "server/migrations/W08"
+      ],
+      "spec": "SPEC.md:113-151",
+      "refs": [
+        "F13",
+        "F14",
+        "S06",
+        "PRD-05",
+        "Q09",
+        "Q13",
+        "Grok",
+        "G22"
+      ],
+      "input": "Use the cited acceptance fixtures and a synthetic destination. Record before and after values by revision.",
+      "positive": "Test two viewers on one URL. Use current rights for live data. Pin a public or group revision until the next explicit grant.",
+      "negative": "Remove private salary data from old links, previews and history after agent deletion. Block inseparable revisions. Do not claim to recall downloaded copies.",
+      "run": "make case ID=W08",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/W08",
+      "needsDevice": false
+    },
+    {
+      "id": "W14",
+      "stream": "W",
+      "title": "Keep messages on the right Task",
+      "baseRequires": [
+        "W01",
+        "C08"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "W01",
+        "C08"
+      ],
+      "next": [
+        "W21",
+        "W29",
+        "W15",
+        "W20",
+        "W30"
+      ],
+      "rank": 14,
+      "expertise": [
+        "A",
+        "D"
+      ],
+      "paths": [
+        "server/channels",
+        "apps/web/channels",
+        "tests/W14",
+        "server/migrations/W14"
+      ],
+      "spec": "SPEC.md:206-216",
+      "refs": [
+        "F02",
+        "F25",
+        "F32",
+        "E03",
+        "PRD-08",
+        "Q09",
+        "dots",
+        "O06",
+        "O10",
+        "O17",
+        "Duet",
+        "U09"
+      ],
+      "input": "Use the cited acceptance fixtures and a synthetic destination. Record before and after values by revision.",
+      "positive": "Test permitted email and one-to-one text in each direction. Match replies to the Task. Separate private draft, provider draft and actual receipt. Allow an exact direct send only within scope.",
+      "negative": "Praise, a new recipient or copied instructions cannot send. Disconnect each channel and repeat. Mute affects alerts, not reads. Pause stops the scheduled check.",
+      "run": "make case ID=W14",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/W14",
+      "needsDevice": false
+    },
+    {
+      "id": "W25",
+      "stream": "W",
+      "title": "Bind the chosen private draft once",
+      "baseRequires": [
+        "W01",
+        "W07"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "W01",
+        "W07"
+      ],
+      "next": [
+        "B04"
+      ],
+      "rank": 14,
+      "expertise": [
+        "B",
+        "C"
+      ],
+      "paths": [
+        "server/draft_binding",
+        "tests/W25",
+        "server/migrations/W25"
+      ],
+      "spec": "SPEC.md:153-170",
+      "refs": [
+        "F17",
+        "F25",
+        "E03",
+        "PRD-02",
+        "Q09",
+        "Q15"
+      ],
+      "input": "Use the cited acceptance fixtures and a synthetic destination. Record before and after values by revision.",
+      "positive": "Keep private draft revisions with the opportunity_id. Opening or deferring creates no Task, Artifact or send. On delegation with v2 bind only v2 once as the Task Artifact and recheck evidence and grants.",
+      "negative": "Deliver the same acceptance twice and keep one Artifact. Delete the only evidence before delegation and the draft is invalid. A draft is neither approval nor dispatch.",
+      "run": "make case ID=W25",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/W25",
+      "needsDevice": false
+    },
+    {
+      "id": "W28",
+      "stream": "W",
+      "title": "Reopen slides, images, audio and dashboards",
+      "baseRequires": [
+        "W07"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "W07"
+      ],
+      "next": [
+        "B04"
+      ],
+      "rank": 14,
+      "expertise": [
+        "B",
+        "D"
+      ],
+      "paths": [
+        "server/media_artifacts",
+        "apps/web/media",
+        "tests/W28",
+        "server/migrations/W28"
+      ],
+      "spec": "SPEC.md:248-261",
+      "refs": [
+        "F26",
+        "F32",
+        "E05",
+        "Q15",
+        "dots",
+        "O08"
+      ],
+      "input": "Use the cited acceptance fixtures and a synthetic destination. Record before and after values by revision.",
+      "positive": "Create and edit slides, images, audio and dashboards on the W07 revision store. Reopen each revision from its link and compare it with the original.",
+      "negative": "Reject a description without a working output. Do not substitute an earlier revision or count an unreadable file.",
+      "run": "make case ID=W28",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/W28",
+      "needsDevice": false
+    },
+    {
+      "id": "B02",
+      "stream": "B",
+      "title": "Ask the corrected question by phone",
+      "baseRequires": [
+        "D10",
+        "C09"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "D10",
+        "C09"
+      ],
+      "next": [
+        "V21",
+        "B06"
+      ],
+      "rank": 15,
+      "expertise": [
+        "C",
+        "D"
+      ],
+      "paths": [
+        "server/calls",
+        "apps/web/calls",
+        "tests/B02",
+        "server/migrations/B02"
+      ],
+      "spec": "SPEC.md:206-216",
+      "refs": [
+        "F07",
+        "F16",
+        "F33",
+        "E06",
+        "S05",
+        "PRD-03",
+        "Q09",
+        "Q16",
+        "Pickle",
+        "P21"
+      ],
+      "input": "Use K01 examples and the cited acceptance fixtures. Write the feature test first, then compare with the PC web result.",
+      "positive": "Show party, number, purpose, cost and disclosure. Ask before every dial. Navigate the permitted menu for four people. Match the answer. Separate stop with confirmed hang-up from takeover.",
+      "negative": "Stop speech, input and collection on either path. No redial, enrollment or identity check. An inquiry cannot book. A script cannot pass as a call. On stop without a confirmed hang-up show the last state and how to end the call. Stop on refusal or a new commitment. Recording stays off and temporary audio is discarded.",
+      "run": "make case ID=B02",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/B02",
+      "needsDevice": false
+    },
+    {
+      "id": "C12",
+      "stream": "C",
+      "title": "Add the S00 web test before C10",
+      "baseRequires": [
+        "C11",
+        "C13",
+        "C14"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "C11",
+        "C13",
+        "C14"
+      ],
+      "next": [
+        "C10",
+        "C15",
+        "W24"
+      ],
+      "rank": 15,
+      "expertise": [
+        "C",
+        "D"
+      ],
+      "paths": [
+        "apps/web/inbox",
+        "apps/web/approval",
+        "apps/web/result",
+        "tests/C12"
+      ],
+      "spec": "SPEC.md:171-179",
+      "refs": [
+        "H04",
+        "H06",
+        "H08",
+        "F15",
+        "F21",
+        "F22",
+        "F24",
+        "S00",
+        "Q15"
+      ],
+      "input": "Use demo-user, demo-personal, demo-calendar and cal-42 r7. Start with mail-2 r2 and read-only proposal rights.",
+      "positive": "Run the Korean web view against the proven API. List decisions, active work, deferred work and results. Show source, target, account, deadline, cost, reversibility and effects. Compare approval and results with the receiver.",
+      "negative": "A view or praise grants nothing. Defer, reject and block independently. Withdraw old cards on correction. Give private work only agent and status. No web S00 test before C11.",
+      "run": "make case ID=C12",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/C12",
+      "needsDevice": false
+    },
+    {
+      "id": "D04",
+      "stream": "D",
+      "title": "Limit interruptions across all agents",
+      "baseRequires": [
+        "C09",
+        "C00"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "C09",
+        "C00"
+      ],
+      "next": [
+        "D06",
+        "W27"
+      ],
+      "rank": 15,
+      "expertise": [
+        "A",
+        "C"
+      ],
+      "paths": [
+        "server/delivery",
+        "apps/web/alerts",
+        "tests/D04",
+        "server/migrations/D04"
+      ],
+      "spec": "SPEC.md:171-179",
+      "refs": [
+        "F05",
+        "F19",
+        "F20",
+        "F24",
+        "S01",
+        "S11",
+        "PRD-06",
+        "Q01",
+        "Q03"
+      ],
+      "input": "Use K01 examples with one account and separate sessions. Compare surface events and independent receiver records.",
+      "positive": "Use the K01 delivery examples. Choose one phone. Cap ordinary alerts at three per local day. Try one alternate after confirmed failure only. Recheck once 15 minutes before the deadline if eligible. Write each decision to the K10 outbox for the APNs and FCM adapters.",
+      "negative": "User deferral wins even for urgency. Test quiet hours, no phone, unknown delivery, duplicate signals, late wake and expiry. No repeat inside the final window. Interrupt a meeting only for a confirmed urgent deadline. With an unknown end recheck after 15 minutes. Warn before saving a deferral at or after the deadline. A quiet-hours exception needs both user and device permission.",
+      "run": "make case ID=D04",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/D04",
+      "needsDevice": false
+    },
+    {
+      "id": "D05",
+      "stream": "D",
+      "title": "Wait for the right User device",
+      "baseRequires": [
+        "C09",
+        "C00"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "C09",
+        "C00"
+      ],
+      "next": [
+        "V06",
+        "B03"
+      ],
+      "rank": 15,
+      "expertise": [
+        "A",
+        "D"
+      ],
+      "paths": [
+        "server/device",
+        "apps/web/device",
+        "tests/D05",
+        "server/migrations/D05"
+      ],
+      "spec": "SPEC.md:224-247",
+      "refs": [
+        "H07",
+        "F06",
+        "F27",
+        "F28",
+        "F30",
+        "S09",
+        "S10",
+        "S11",
+        "E07",
+        "PRD-04",
+        "Q16"
+      ],
+      "input": "Use K01 examples with one account and separate sessions. Compare surface events and independent receiver records.",
+      "positive": "Show who controls the device. Distinguish lock, sleep and unknown connection. Continue permitted remote steps only. Resume a selected window after return. Process screen and file content only where the K04 policy allows it.",
+      "negative": "Do not copy a local file to cloud execution or read an unrelated window. Suppress a missing-file notice after manual correction. Respect prior stop. With device-only consent, AWS and the model receive zero file names, transcripts, extracts or summaries.",
+      "run": "make case ID=D05",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/D05",
+      "needsDevice": false
+    },
+    {
+      "id": "V02",
+      "stream": "V",
+      "title": "Test independent hosts",
+      "baseRequires": [
+        "V01",
+        "C09",
+        "M04",
+        "K08"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "V01",
+        "C09",
+        "M04",
+        "K08"
+      ],
+      "next": [
+        "V06",
+        "V16",
+        "V19",
+        "V20",
+        "V21",
+        "V07",
+        "V17",
+        "V22",
+        "V08",
+        "V09",
+        "V03",
+        "V04",
+        "V24"
+      ],
+      "rank": 15,
+      "expertise": [
+        "A",
+        "B",
+        "D"
+      ],
+      "paths": [
+        "proof/infrastructure"
+      ],
+      "spec": "SPEC.md:318-330",
+      "refs": [
+        "S06",
+        "S10",
+        "S12",
+        "Q08",
+        "Q09",
+        "Q13",
+        "Q14"
+      ],
+      "input": "Use only a cleared route and a named operator. Attach dated evidence or the exact reason the step cannot run.",
+      "positive": "Before an approved test, bound hours and shutdown cost. Keep EC2 control and PostgreSQL separate from EC2 workers. Test private S3 and isolated restore. Capture stop, status, proof and report during worker loss. Verify K08 isolation on the real hosts. A failed cleanup blocks reuse.",
+      "negative": "Test provider and control outage separately. No dispatch or false stop without control. No restored access before the prevention record. Tear down within the bound.",
+      "run": "Check route clearance. Run both cases only in the approved environment. Record unavailable evidence instead of acting.",
+      "gate": "Gate each live step separately on consent, service terms, independent stop, an enforceable cost bound and available funds. Never enable a route from this preview.",
+      "branch": null,
+      "needsDevice": false
+    },
+    {
+      "id": "W04",
+      "stream": "W",
+      "title": "Match the receipt to this application",
+      "baseRequires": [
+        "W03",
+        "M03"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "W03",
+        "M03"
+      ],
+      "next": [
+        "V19",
+        "B04"
+      ],
+      "rank": 15,
+      "expertise": [
+        "B",
+        "D"
+      ],
+      "paths": [
+        "server/submission",
+        "apps/web/submission",
+        "tests/W04",
+        "server/migrations/W04"
+      ],
+      "spec": "SPEC.md:248-261",
+      "refs": [
+        "F10",
+        "F22",
+        "F25",
+        "F26",
+        "F32",
+        "S09",
+        "E02",
+        "PRD-08",
+        "Q06",
+        "Q15"
+      ],
+      "input": "Use the cited acceptance fixtures and a synthetic destination. Record before and after values by revision.",
+      "positive": "Draft from permitted files. After login show the changed attachment and recipient. Ask again. Complete only on a matching round, destination, file and receipt.",
+      "negative": "A previous receipt or a delayed number stays pending. Do not resubmit. Attribute a manual submission to the user.",
+      "run": "make case ID=W04",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/W04",
+      "needsDevice": false
+    },
+    {
+      "id": "W06",
+      "stream": "W",
+      "title": "Confirm every payment and refund",
+      "baseRequires": [
+        "W05"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "W05"
+      ],
+      "next": [
+        "V20",
+        "W22"
+      ],
+      "rank": 15,
+      "expertise": [
+        "C",
+        "D"
+      ],
+      "paths": [
+        "server/transactions",
+        "apps/web/payment",
+        "tests/W06",
+        "server/migrations/W06"
+      ],
+      "spec": "SPEC.md:206-261",
+      "refs": [
+        "F25",
+        "F31",
+        "F32",
+        "S08",
+        "E01",
+        "PRD-08",
+        "PRD-09",
+        "Q09",
+        "Q15"
+      ],
+      "input": "Use the cited acceptance fixtures and a synthetic destination. Record before and after values by revision.",
+      "positive": "Show merchant, items, quantity, address, fees, shipping, method and final terms before each payment. Compare order, debit and refund against their own sources.",
+      "negative": "An explicit order or saved card is not approval. Price changes require a new decision. A refund request is not a credit. Never repeat an uncertain charge.",
+      "run": "make case ID=W06",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/W06",
+      "needsDevice": false
+    },
+    {
+      "id": "W09",
+      "stream": "W",
+      "title": "Keep a weekly report at 09:00",
+      "baseRequires": [
+        "C09",
+        "W07"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "C09",
+        "W07"
+      ],
+      "next": [
+        "W26",
+        "W27",
+        "B03",
+        "B11",
+        "B12"
+      ],
+      "rank": 15,
+      "expertise": [
+        "A",
+        "C"
+      ],
+      "paths": [
+        "server/routines",
+        "apps/web/routines",
+        "tests/W09",
+        "server/migrations/W09"
+      ],
+      "spec": "SPEC.md:181-189",
+      "refs": [
+        "F23",
+        "F29",
+        "F30",
+        "S10",
+        "E05",
+        "PRD-07",
+        "Q12"
+      ],
+      "input": "Use the cited acceptance fixtures and a synthetic destination. Record before and after values by revision.",
+      "positive": "Register only after acceptance. Show time zone, holiday, end and next run. Compile last week's open items once. Combine three missed valid reports once. Skip two missed changes. Support time, change and event triggers. Require an end time and a per-run approval for external changes.",
+      "negative": "Test skip, pause, expiry, stop and rollback. No catch-up writes. Change the read method only if source, time, frequency and cost stay equal. Honor undo.",
+      "run": "make case ID=W09",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/W09",
+      "needsDevice": false
+    },
+    {
+      "id": "W10",
+      "stream": "W",
+      "title": "Teach a Skill and run it again",
+      "baseRequires": [
+        "W02",
+        "C09",
+        "C00"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "W02",
+        "C09",
+        "C00"
+      ],
+      "next": [
+        "W26",
+        "B03"
+      ],
+      "rank": 15,
+      "expertise": [
+        "C",
+        "D"
+      ],
+      "paths": [
+        "server/skills",
+        "apps/web/skills",
+        "tests/W10",
+        "server/migrations/W10"
+      ],
+      "spec": "SPEC.md:181-189",
+      "refs": [
+        "F18",
+        "F23",
+        "F25",
+        "E07",
+        "S05",
+        "PRD-10",
+        "Q09",
+        "Grok",
+        "G19",
+        "G20"
+      ],
+      "input": "Use the cited acceptance fixtures and a synthetic destination. Record before and after values by revision.",
+      "positive": "Save a successful Task or record a demonstration. Edit steps, inputs, exceptions and approval points. Run a new Task with different data. Stop at the current approval step.",
+      "negative": "Recording stops on request. Saving creates no run or Routine. A template copies no grants. After a stop, restart sends nothing.",
+      "run": "make case ID=W10",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/W10",
+      "needsDevice": false
+    },
+    {
+      "id": "W11",
+      "stream": "W",
+      "title": "Share an agent without sharing private history",
+      "baseRequires": [
+        "M05",
+        "C09",
+        "C00"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "M05",
+        "C09",
+        "C00"
+      ],
+      "next": [
+        "W12",
+        "W15",
+        "W16",
+        "W19",
+        "W20",
+        "W24",
+        "W26",
+        "W30"
+      ],
+      "rank": 15,
+      "expertise": [
+        "B",
+        "C",
+        "D"
+      ],
+      "paths": [
+        "server/teams",
+        "apps/web/teams",
+        "tests/W11",
+        "server/migrations/W11"
+      ],
+      "spec": "SPEC.md:194-205",
+      "refs": [
+        "H09",
+        "F13",
+        "F24",
+        "F30",
+        "F33",
+        "S05",
+        "E08",
+        "PRD-05",
+        "PRD-10",
+        "Q09",
+        "Grok",
+        "G08",
+        "G09",
+        "G10"
+      ],
+      "input": "Use the cited acceptance fixtures and a synthetic destination. Record before and after values by revision.",
+      "positive": "Compare fresh creation and group use. W26 owns template copy. Assign owner and approver. Hand over a Task. Preserve private conversations. Apply requester, data-owner and approver stops separately.",
+      "negative": "Stop dependent work only for a scoped withdrawal. Stop all preparation for requester cancellation. Never transfer old approval or expose a private title.",
+      "run": "make case ID=W11",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/W11",
+      "needsDevice": false
+    },
+    {
+      "id": "W13",
+      "stream": "W",
+      "title": "Keep a travel space current",
+      "baseRequires": [
+        "W07",
+        "C09"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "W07",
+        "C09"
+      ],
+      "next": [
+        "B01",
+        "W22"
+      ],
+      "rank": 15,
+      "expertise": [
+        "B",
+        "D"
+      ],
+      "paths": [
+        "server/travel",
+        "apps/web/travel",
+        "tests/W13",
+        "server/migrations/W13"
+      ],
+      "spec": "SPEC.md:288-307",
+      "refs": [
+        "F26",
+        "F29",
+        "F32",
+        "S10",
+        "E04",
+        "PRD-04",
+        "Q08",
+        "Q15",
+        "Muse",
+        "M10",
+        "M12",
+        "M13"
+      ],
+      "input": "Use the cited acceptance fixtures and a synthetic destination. Record before and after values by revision.",
+      "positive": "Build an editable space from saved items and confirmations. After app closure update only the correct lodging. Reopen and compare prices, cancellation terms and revisions. Expose a layout patch API and a widget slot. Look up travel time from permitted sources on the server.",
+      "negative": "When flight access fails, mark the gap. Do not change a booking through a layout edit or replay a prior effect.",
+      "run": "make case ID=W13",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/W13",
+      "needsDevice": false
+    },
+    {
+      "id": "W17",
+      "stream": "W",
+      "title": "Replace a tool without extra authority",
+      "baseRequires": [
+        "W02",
+        "C09",
+        "C00"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "W02",
+        "C09",
+        "C00"
+      ],
+      "next": [
+        "V07",
+        "B05"
+      ],
+      "rank": 15,
+      "expertise": [
+        "A",
+        "D"
+      ],
+      "paths": [
+        "server/providers",
+        "apps/web/coverage",
+        "tests/W17",
+        "server/migrations/W17"
+      ],
+      "spec": "SPEC.md:318-344",
+      "refs": [
+        "F08",
+        "F29",
+        "F31",
+        "F34",
+        "S12",
+        "PRD-03",
+        "Q08",
+        "Q10"
+      ],
+      "input": "Use the cited acceptance fixtures and a synthetic destination. Record before and after values by revision.",
+      "positive": "Separate read, change and evidence routes per provider. Show coverage, skipped work, spend and next eligible time. Roll back after partial progress with the same history. Hand a provider confirmation to a trusted user surface. Recheck approval, arguments and time. Use S04 if the call could already have taken effect.",
+      "negative": "Block added rights, hidden retries and automatic tool switching. Fail closed if a provider asks for confirmation. Never let a model accept it. Do not replay missed changes when funds return.",
+      "run": "make case ID=W17",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/W17",
+      "needsDevice": false
+    },
+    {
+      "id": "W21",
+      "stream": "W",
+      "title": "Separate a correction from one more send",
+      "baseRequires": [
+        "W14",
+        "C14"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "W14",
+        "C14"
+      ],
+      "next": [
+        "B04",
+        "V09"
+      ],
+      "rank": 15,
+      "expertise": [
+        "C",
+        "D"
+      ],
+      "paths": [
+        "server/message_intent",
+        "tests/message_replay",
+        "tests/W21",
+        "server/migrations/W21"
+      ],
+      "spec": "SPEC.md:223-237",
+      "refs": [
+        "H07",
+        "H08",
+        "F25",
+        "F31",
+        "S04",
+        "E03",
+        "PRD-08",
+        "PRD-09",
+        "Q08",
+        "Q09"
+      ],
+      "input": "Use the cited acceptance fixtures and a synthetic destination. Record before and after values by revision.",
+      "positive": "Drop the reply to v1. For one message total, keep the same operation_key across agents and Tasks. After terminal non-application require new approval for v2. An explicit additional copy uses a different key. Count two arrivals if both succeed.",
+      "negative": "While v1 is unknown, send no replacement even with new approval. If v1 arrives late, suppress v2. A separate additional send never unlocks v1. Ask about ambiguous intent without disclosing private details.",
+      "run": "make case ID=W21",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/W21",
+      "needsDevice": false
+    },
+    {
+      "id": "W29",
+      "stream": "W",
+      "title": "Match a development session result",
+      "baseRequires": [
+        "W14",
+        "K08"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "W14",
+        "K08"
+      ],
+      "next": [
+        "V22",
+        "B04"
+      ],
+      "rank": 15,
+      "expertise": [
+        "B",
+        "D"
+      ],
+      "paths": [
+        "server/dev_sessions",
+        "apps/web/dev",
+        "tests/W29",
+        "server/migrations/W29"
+      ],
+      "spec": "SPEC.md:310-316",
+      "refs": [
+        "F26",
+        "F32",
+        "Q06",
+        "Q15",
+        "Duet",
+        "U14"
+      ],
+      "input": "Use the cited acceptance fixtures and a synthetic destination. Record before and after values by revision.",
+      "positive": "Match project, base revision, returned change and test output for the delegated session. Run untrusted code only in K08.",
+      "negative": "Reject a stale branch or unrelated tests. A session ID is not completion.",
+      "run": "make case ID=W29",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/W29",
+      "needsDevice": false
+    },
+    {
+      "id": "B01",
+      "stream": "B",
+      "title": "Edit the travel space by voice",
+      "baseRequires": [
+        "D10",
+        "W13"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "D10",
+        "W13"
+      ],
+      "next": [
+        "B06"
+      ],
+      "rank": 16,
+      "expertise": [
+        "B",
+        "C"
+      ],
+      "paths": [
+        "tests/travel_voice",
+        "apps/web/travel_voice",
+        "tests/B01"
+      ],
+      "spec": "SPEC.md:310-316",
+      "refs": [
+        "F07",
+        "F16",
+        "E04",
+        "Q15",
+        "Q16",
+        "Muse",
+        "M10",
+        "M12",
+        "M13"
+      ],
+      "input": "Use K01 examples and the cited acceptance fixtures. Write the feature test first, then compare with the PC web result.",
+      "positive": "Add working travel-time lookup beside the lodging by voice. Reopen the saved layout. Compare values with permitted sources.",
+      "negative": "A static document fails. No change to the reservation. Keep the previous layout after a denied command.",
+      "run": "make case ID=B01",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/B01",
+      "needsDevice": false
+    },
+    {
+      "id": "C10",
+      "stream": "C",
+      "title": "Prove the integrated PC web path",
+      "baseRequires": [
+        "C12",
+        "C09"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "C12",
+        "C09"
+      ],
+      "next": [
+        "D03",
+        "V07"
+      ],
+      "rank": 16,
+      "expertise": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "paths": [
+        "tests/calendar",
+        "tests/C10"
+      ],
+      "spec": "SPEC.md:288-298",
+      "refs": [
+        "S00",
+        "S01",
+        "S02",
+        "S03",
+        "S04",
+        "Q08",
+        "Q09",
+        "Q11"
+      ],
+      "input": "Use demo-user, demo-personal, demo-calendar and cal-42 r7. Start with mail-2 r2 and read-only proposal rights.",
+      "positive": "Run S00–S04 from reset three times each. Compare the Korean surface, receiver and independent source history. Then vary all four S04 outcomes.",
+      "negative": "Match each denial to a permitted run. Fail on early display, stale writes, claimed effects without proof or an extra attempt. Never infer live rates.",
+      "run": "make case ID=C10",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/C10",
+      "needsDevice": false
+    },
+    {
+      "id": "C15",
+      "stream": "C",
+      "title": "Resume eligible work on PC web",
+      "baseRequires": [
+        "C12",
+        "C09"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "C12",
+        "C09"
+      ],
+      "next": [
+        "B09",
+        "B10"
+      ],
+      "rank": 16,
+      "expertise": [
+        "C",
+        "D"
+      ],
+      "paths": [
+        "apps/web/resume",
+        "tests/C15"
+      ],
+      "spec": "SPEC.md:194-205",
+      "refs": [
+        "H07",
+        "H09",
+        "F29",
+        "F30",
+        "S05",
+        "S10",
+        "Q12"
+      ],
+      "input": "Use demo-user, demo-personal, demo-calendar and cal-42 r7. Start with mail-2 r2 and read-only proposal rights.",
+      "positive": "Show checkpoints, stopped steps and the next eligible step from C09. Resume only after an explicit return. Reopen an incorrect closure with its history.",
+      "negative": "Never revive a stopped step or resend on resume. Show an unknown outcome as unknown. Hide a revoked agent's work.",
+      "run": "make case ID=C15",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/C15",
+      "needsDevice": false
+    },
+    {
+      "id": "D06",
+      "stream": "D",
+      "title": "Track one place entry at the server",
+      "baseRequires": [
+        "D04"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "D04"
+      ],
+      "next": [
+        "D08",
+        "D09"
+      ],
+      "rank": 16,
+      "expertise": [
+        "A",
+        "C"
+      ],
+      "paths": [
+        "server/place",
+        "tests/D06",
+        "server/migrations/D06"
+      ],
+      "spec": "SPEC.md:181-189",
+      "refs": [
+        "F23",
+        "S10",
+        "S11",
+        "PRD-07",
+        "Q12",
+        "Q16",
+        "Muse",
+        "M08"
+      ],
+      "input": "Use K01 examples with one account and separate sessions. Compare surface events and independent receiver records.",
+      "positive": "Use authorized entry events and the designated phone. Alert on entry. Rearm only after exit and explicit repeat consent. Use synthetic events until the device checks.",
+      "negative": "No repeat inside. Without a phone use one list item. After refusal, expiry or revocation collect nothing. A clock reminder cannot pass.",
+      "run": "make case ID=D06",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/D06",
+      "needsDevice": false
+    },
+    {
+      "id": "V06",
+      "stream": "V",
+      "title": "Test both installed PC helpers",
+      "baseRequires": [
+        "V02",
+        "D05",
+        "N03",
+        "N04"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "V02",
+        "D05",
+        "N03",
+        "N04"
+      ],
+      "next": [],
+      "rank": 16,
+      "expertise": [
+        "A",
+        "D"
+      ],
+      "paths": [
+        "proof/desktop"
+      ],
+      "spec": "SPEC.md:318-330",
+      "refs": [
+        "S09",
+        "S10",
+        "S11",
+        "E07",
+        "Q09",
+        "Q16"
+      ],
+      "input": "Use only a cleared route and a named operator. Attach dated evidence or the exact reason the step cannot run.",
+      "positive": "On Windows and macOS separately, change windows, accounts and control. Measure actual collection boundaries, stop, lock, wake and cleanup.",
+      "negative": "Sensitive fields and other surfaces leave no trace. Do not infer one operating system from the other. Use PC web without either installation too.",
+      "run": "Check route clearance. Run both cases only in the approved environment. Record unavailable evidence instead of acting.",
+      "gate": "Gate each live step separately on consent, service terms, independent stop, an enforceable cost bound and available funds. Never enable a route from this preview.",
+      "branch": null,
+      "needsDevice": false
+    },
+    {
+      "id": "V16",
+      "stream": "V",
+      "title": "Fund the full observation window",
+      "baseRequires": [
+        "V02"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "V02"
+      ],
+      "next": [
+        "V18",
+        "V12",
+        "V13",
+        "V10"
+      ],
+      "rank": 16,
+      "expertise": [
+        "A",
+        "D"
+      ],
+      "paths": [
+        "proof/funding"
+      ],
+      "spec": "SPEC.md:345-356",
+      "refs": [
+        "Q10",
+        "Q14"
+      ],
+      "input": "Use records only. No live service or new spending.",
+      "positive": "Before a long run, record verified regional rates and grant expiry for both EC2 hosts, private storage, traffic, probes, failure recovery and teardown. Sum the commitments of V02, V10, V11, V12, V13, V14, V18, V24 and V25 within USD 20 including USD 8 shared. When the model route is selected, check the USD 60 API pool and the per-user daily limits too. Document each funded cutoff and automatic shutdown. For V18 either fund day 31 to 45 or record that gap now.",
+      "negative": "Block a run when its window cannot fit the confirmed allowance. Include outstanding commitments. No transfer between pools or new cash.",
+      "run": "Review records without a live call.",
+      "gate": "Gate each live step separately on consent, service terms, independent stop, an enforceable cost bound and available funds. Never enable a route from this preview.",
+      "branch": null,
+      "needsDevice": false
+    },
+    {
+      "id": "V19",
+      "stream": "V",
+      "title": "Qualify submission and takeover",
+      "baseRequires": [
+        "V02",
+        "W04"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "V02",
+        "W04"
+      ],
+      "next": [],
+      "rank": 16,
+      "expertise": [
+        "A",
+        "D"
+      ],
+      "paths": [
+        "proof/submission"
+      ],
+      "spec": "SPEC.md:248-261",
+      "refs": [
+        "S09",
+        "E02",
+        "Q06",
+        "Q09",
+        "Q15"
+      ],
+      "input": "Use only a cleared route and a named operator. Attach dated evidence or the exact reason the step cannot run.",
+      "positive": "On a permitted test destination, match receipt, round, file, identity and control holder. Compare the current submission with the approved revision.",
+      "negative": "Stop for authentication. No capture of secrets. A delayed or earlier receipt is not an instruction to resubmit.",
+      "run": "Check route clearance. Run both cases only in the approved environment. Record unavailable evidence instead of acting.",
+      "gate": "Gate each live step separately on consent, service terms, independent stop, an enforceable cost bound and available funds. Never enable a route from this preview.",
+      "branch": null,
+      "needsDevice": false
+    },
+    {
+      "id": "V20",
+      "stream": "V",
+      "title": "Qualify each charge and refund step",
+      "baseRequires": [
+        "V02",
+        "W06"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "V02",
+        "W06"
+      ],
+      "next": [],
+      "rank": 16,
+      "expertise": [
+        "A",
+        "D"
+      ],
+      "paths": [
+        "proof/payment"
+      ],
+      "spec": "SPEC.md:248-261",
+      "refs": [
+        "S08",
+        "E01",
+        "Q06",
+        "Q09",
+        "Q15"
+      ],
+      "input": "Use only a cleared route and a named operator. Attach dated evidence or the exact reason the step cannot run.",
+      "positive": "Use only a separately approved and funded route. Compare the current order, amount, debit and refund with the corresponding records. Keep sandbox evidence separate.",
+      "negative": "A test charge is not proof of purchase. A refund request is not a credit. If actual spending lacks authorization, record a gap and make no charge.",
+      "run": "Check route clearance. Run both cases only in the approved environment. Record unavailable evidence instead of acting.",
+      "gate": "Gate each live step separately on consent, service terms, independent stop, an enforceable cost bound and available funds. Never enable a route from this preview.",
+      "branch": null,
+      "needsDevice": false
+    },
+    {
+      "id": "V21",
+      "stream": "V",
+      "title": "Qualify the calling route",
+      "baseRequires": [
+        "V02",
+        "B02"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "V02",
+        "B02"
+      ],
+      "next": [],
+      "rank": 16,
+      "expertise": [
+        "A",
+        "D"
+      ],
+      "paths": [
+        "proof/phone"
+      ],
+      "spec": "SPEC.md:248-261",
+      "refs": [
+        "F33",
+        "E06",
+        "Q06",
+        "Q09",
+        "Q16"
+      ],
+      "input": "Use only a cleared route and a named operator. Attach dated evidence or the exact reason the step cannot run.",
+      "positive": "Check country, recipient consent, costs, answer, menu, interruption and handoff on an authorized call. Compare actual termination with the stop request.",
+      "negative": "A transcript or another region cannot prove the call. No redial, enrollment, recording or new commitment without the applicable permission.",
+      "run": "Check route clearance. Run both cases only in the approved environment. Record unavailable evidence instead of acting.",
+      "gate": "Gate each live step separately on consent, service terms, independent stop, an enforceable cost bound and available funds. Never enable a route from this preview.",
+      "branch": null,
+      "needsDevice": false
+    },
+    {
+      "id": "W12",
+      "stream": "W",
+      "title": "Limit contact to mutual registration",
+      "baseRequires": [
+        "W11"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "W11"
+      ],
+      "next": [
+        "B04"
+      ],
+      "rank": 16,
+      "expertise": [
+        "A",
+        "D"
+      ],
+      "paths": [
+        "server/contact",
+        "apps/web/contact",
+        "tests/W12",
+        "server/migrations/W12"
+      ],
+      "spec": "SPEC.md:263-286",
+      "refs": [
+        "F10",
+        "F33",
+        "E08",
+        "PRD-05",
+        "Q09",
+        "Pickle",
+        "P17",
+        "P18"
+      ],
+      "input": "Use the cited acceptance fixtures and a synthetic destination. Record before and after values by revision.",
+      "positive": "Keep a one-sided request pending. After mutual registration disclose only availability at 16:00 within the authorized scope. By default forward requests only. Ask before adding participants or making a new commitment.",
+      "negative": "Give no title, extra times or other person's data. Blocked or unregistered agents cannot use prior messages to reply.",
+      "run": "make case ID=W12",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/W12",
+      "needsDevice": false
+    },
+    {
+      "id": "W15",
+      "stream": "W",
+      "title": "Finish the correct team request",
+      "baseRequires": [
+        "W14",
+        "W07",
+        "W11"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "W14",
+        "W07",
+        "W11"
+      ],
+      "next": [
+        "B04"
+      ],
+      "rank": 16,
+      "expertise": [
+        "B",
+        "D"
+      ],
+      "paths": [
+        "server/work",
+        "apps/web/work",
+        "tests/W15",
+        "server/migrations/W15"
+      ],
+      "spec": "SPEC.md:310-316",
+      "refs": [
+        "F26",
+        "F32",
+        "PRD-10",
+        "Q06",
+        "Q15",
+        "Duet",
+        "U08",
+        "U09",
+        "U10"
+      ],
+      "input": "Use the cited acceptance fixtures and a synthetic destination. Record before and after values by revision.",
+      "positive": "Reopen a mistaken closure. Prepare an overdue-customer draft from matching records. Bind an authorized team post to work.",
+      "negative": "Reject an unauthorized post or stale records. Keep the reopened history. A draft is not a send.",
+      "run": "make case ID=W15",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/W15",
+      "needsDevice": false
+    },
+    {
+      "id": "W16",
+      "stream": "W",
+      "title": "Keep each agent recognizable",
+      "baseRequires": [
+        "W11"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "W11"
+      ],
+      "next": [
+        "B04"
+      ],
+      "rank": 16,
+      "expertise": [
+        "B",
+        "C"
+      ],
+      "paths": [
+        "server/persona",
+        "apps/web/space",
+        "tests/W16",
+        "server/migrations/W16"
+      ],
+      "spec": "SPEC.md:310-316",
+      "refs": [
+        "PRD-10",
+        "Q16",
+        "Pickle",
+        "P04",
+        "P05",
+        "P20",
+        "P21"
+      ],
+      "input": "Use the cited acceptance fixtures and a synthetic destination. Record before and after values by revision.",
+      "positive": "Persist the chosen name, tone, voice and avatar. Reopen the map. Observe movement, activity and a meeting from both participants.",
+      "negative": "Appearance alone cannot pass. Restrict the space and keep ordinary Tasks available. Do not share private work on the map.",
+      "run": "make case ID=W16",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/W16",
+      "needsDevice": false
+    },
+    {
+      "id": "W19",
+      "stream": "W",
+      "title": "Present one Proposal without leaking evidence",
+      "baseRequires": [
+        "W01",
+        "W11"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "W01",
+        "W11"
+      ],
+      "next": [
+        "B03"
+      ],
+      "rank": 16,
+      "expertise": [
+        "A",
+        "B",
+        "C"
+      ],
+      "paths": [
+        "server/grouping",
+        "tests/agent_privacy",
+        "tests/W19",
+        "server/migrations/W19"
+      ],
+      "spec": "SPEC.md:156-170",
+      "refs": [
+        "H02",
+        "H03",
+        "F17",
+        "F19",
+        "F24",
+        "S11",
+        "PRD-02",
+        "PRD-05",
+        "Q01",
+        "Q09"
+      ],
+      "input": "Use the cited acceptance fixtures and a synthetic destination. Record before and after values by revision.",
+      "positive": "Give two agents separate private threads about the same calendar change. Match user, account, work and revision by authorized shared identifiers only. Pick one eligible presenter. Revise one candidate on correction. Use the K10 dedup key so a duplicate signal produces no second alert.",
+      "negative": "Send no private Claim across agents. With uncertain identity ask before merging. Never revive a resolved decision on duplicate delivery. Inspect both agents and the notification record.",
+      "run": "make case ID=W19",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/W19",
+      "needsDevice": false
+    },
+    {
+      "id": "W20",
+      "stream": "W",
+      "title": "Require both permissions for a shared send",
+      "baseRequires": [
+        "W11",
+        "W14"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "W11",
+        "W14"
+      ],
+      "next": [
+        "B04",
+        "V09"
+      ],
+      "rank": 16,
+      "expertise": [
+        "A",
+        "B",
+        "D"
+      ],
+      "paths": [
+        "server/shared_send",
+        "tests/disclosure",
+        "tests/W20",
+        "server/migrations/W20"
+      ],
+      "spec": "SPEC.md:93-98",
+      "refs": [
+        "H06",
+        "H09",
+        "F25",
+        "F33",
+        "S05",
+        "E08",
+        "PRD-05",
+        "PRD-08",
+        "Q09"
+      ],
+      "input": "Use the cited acceptance fixtures and a synthetic destination. Record before and after values by revision.",
+      "positive": "Use the shared account. Require the data owner's disclosure grant and the designated approver for the exact Action. Recheck each field, recipient and channel at dispatch. Deliver only availability at 16:00 once.",
+      "negative": "Remove each permission in turn, substitute an administrator, add a recipient or revoke at dispatch. Expect zero sends and no private fields in previews, redirects or retries.",
+      "run": "make case ID=W20",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/W20",
+      "needsDevice": false
+    },
+    {
+      "id": "W22",
+      "stream": "W",
+      "title": "Confirm a separate reservation",
+      "baseRequires": [
+        "W03",
+        "W13",
+        "W06"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "W03",
+        "W13",
+        "W06"
+      ],
+      "next": [
+        "V17",
+        "B04"
+      ],
+      "rank": 16,
+      "expertise": [
+        "C",
+        "D"
+      ],
+      "paths": [
+        "server/booking",
+        "apps/web/booking",
+        "tests/W22",
+        "server/migrations/W22"
+      ],
+      "spec": "SPEC.md:211-215",
+      "refs": [
+        "F21",
+        "F22",
+        "F25",
+        "F26",
+        "F31",
+        "F32",
+        "S04",
+        "S08",
+        "PRD-03",
+        "PRD-08",
+        "PRD-09",
+        "Q06",
+        "Q09",
+        "Q15"
+      ],
+      "input": "Use the cited acceptance fixtures and a synthetic destination. Record before and after values by revision.",
+      "positive": "After explicit delegation show venue, party, date, time zone, price, cancellation terms and effects. Require final approval. Match the issuer confirmation to the current reservation and reopen it. Treat payment as a separate Action under W06.",
+      "negative": "Availability, a call, an old confirmation or a layout edit is not a booking. Changed terms need approval again. Hold uncertain requests without resubmission. Cancellation needs its own instruction.",
+      "run": "make case ID=W22",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/W22",
+      "needsDevice": false
+    },
+    {
+      "id": "W24",
+      "stream": "W",
+      "title": "Show who can read each proof and when it expires",
+      "baseRequires": [
+        "C12",
+        "M06",
+        "W11"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "C12",
+        "M06",
+        "W11"
+      ],
+      "next": [
+        "B04"
+      ],
+      "rank": 16,
+      "expertise": [
+        "B",
+        "D"
+      ],
+      "paths": [
+        "server/proof_access",
+        "apps/web/proof",
+        "tests/W24",
+        "server/migrations/W24"
+      ],
+      "spec": "SPEC.md:141-153",
+      "refs": [
+        "H08",
+        "H09",
+        "S06",
+        "S07",
+        "Q09",
+        "Q13"
+      ],
+      "input": "Use the cited acceptance fixtures and a synthetic destination. Record before and after values by revision.",
+      "positive": "For each approval or result record show the authorized viewers and the deletion due time. Only the personal owner or authorized shared owner and the current designated approver can read it. Before Task closure show the rule and any earlier source limit. Update on closure, reassignment, withdrawal or a shorter source limit. Keep deletion history without content for 30 days after deletion. Only the owner and a designated support person with consent for that inquiry can read it.",
+      "negative": "Support never reads approval or result proof or a receipt, even with inquiry consent. Invent no date. After access loss deny the old link. A new approver sees no original. Consent for inquiry A does not cover B and ends at withdrawal. After 30 days nobody, including the owner, can read that deletion history.",
+      "run": "make case ID=W24",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/W24",
+      "needsDevice": false
+    },
+    {
+      "id": "W26",
+      "stream": "W",
+      "title": "Copy an agent template without private bindings",
+      "baseRequires": [
+        "W09",
+        "W10",
+        "W11"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "W09",
+        "W10",
+        "W11"
+      ],
+      "next": [
+        "B04"
+      ],
+      "rank": 16,
+      "expertise": [
+        "A",
+        "C"
+      ],
+      "paths": [
+        "server/templates",
+        "apps/web/templates",
+        "tests/W26",
+        "server/migrations/W26"
+      ],
+      "spec": "SPEC.md:181-189",
+      "refs": [
+        "F18",
+        "F23",
+        "E05",
+        "PRD-10",
+        "Q09",
+        "Grok",
+        "G08",
+        "G19"
+      ],
+      "input": "Use the cited acceptance fixtures and a synthetic destination. Record before and after values by revision.",
+      "positive": "Copy only released settings, Skill instructions and inactive Routine definitions. Require new bindings and acceptance before use.",
+      "negative": "Remove accounts, private arguments, credentials, history, devices and grants. Run nothing before acceptance. An edit to the copy leaves the original unchanged.",
+      "run": "make case ID=W26",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/W26",
+      "needsDevice": false
+    },
+    {
+      "id": "W27",
+      "stream": "W",
+      "title": "Track a requested restock until Friday",
+      "baseRequires": [
+        "W05",
+        "W09",
+        "D04"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "W05",
+        "W09",
+        "D04"
+      ],
+      "next": [
+        "B04"
+      ],
+      "rank": 16,
+      "expertise": [
+        "C",
+        "D"
+      ],
+      "paths": [
+        "server/restock",
+        "apps/web/restock",
+        "tests/W27",
+        "server/migrations/W27"
+      ],
+      "spec": "SPEC.md:288-307",
+      "refs": [
+        "F18",
+        "F23",
+        "S08",
+        "E01",
+        "PRD-07",
+        "Q09",
+        "Q12"
+      ],
+      "input": "Use the cited acceptance fixtures and a synthetic destination. Record before and after values by revision.",
+      "positive": "Only after a separate request, watch the same product option until Friday. Alert once on restock through D04.",
+      "negative": "After the period send zero alerts. Place zero orders. Another option or a price change is not a restock.",
+      "run": "make case ID=W27",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/W27",
+      "needsDevice": false
+    },
+    {
+      "id": "W30",
+      "stream": "W",
+      "title": "Attend and summarize a permitted meeting",
+      "baseRequires": [
+        "W14",
+        "W11"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "W14",
+        "W11"
+      ],
+      "next": [
+        "V22",
+        "B04"
+      ],
+      "rank": 16,
+      "expertise": [
+        "B",
+        "D"
+      ],
+      "paths": [
+        "server/meetings",
+        "apps/web/meetings",
+        "tests/W30",
+        "server/migrations/W30"
+      ],
+      "spec": "SPEC.md:310-316",
+      "refs": [
+        "F26",
+        "F32",
+        "Q06",
+        "Q15",
+        "Duet",
+        "U20"
+      ],
+      "input": "Use the cited acceptance fixtures and a synthetic destination. Record before and after values by revision.",
+      "positive": "Join only with permission. Keep attendance, permitted notes and the summary as separate results.",
+      "negative": "An invitation alone permits no attendance, notes or recording. Recording stays off by default.",
+      "run": "make case ID=W30",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/W30",
+      "needsDevice": false
+    },
+    {
+      "id": "B09",
+      "stream": "B",
+      "title": "Resume private work in SwiftUI",
+      "baseRequires": [
+        "D01",
+        "C15"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "D01",
+        "C15"
+      ],
+      "next": [
+        "B11"
+      ],
+      "rank": 17,
+      "expertise": [
+        "A",
+        "C",
+        "D"
+      ],
+      "paths": [
+        "apps/ios/work",
+        "tests/B09"
+      ],
+      "spec": "SPEC.md:318-336",
+      "refs": [
+        "F29",
+        "F30",
+        "S07",
+        "S10",
+        "Q16"
+      ],
+      "input": "Use K01 examples and the cited acceptance fixtures. Write the feature test first, then compare with the PC web result.",
+      "positive": "Open the current list. Stop, return and resume against the PC web result. Show step history in revision order.",
+      "negative": "Revoke the session and switch accounts during an offline interval. Never resume input on an implicit return or use an expired grant.",
+      "run": "make case ID=B09",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/B09",
+      "needsDevice": false
+    },
+    {
+      "id": "B10",
+      "stream": "B",
+      "title": "Resume private work in Compose",
+      "baseRequires": [
+        "D02",
+        "C15"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "D02",
+        "C15"
+      ],
+      "next": [
+        "B12"
+      ],
+      "rank": 17,
+      "expertise": [
+        "A",
+        "C",
+        "D"
+      ],
+      "paths": [
+        "apps/android/work",
+        "tests/B10"
+      ],
+      "spec": "SPEC.md:318-336",
+      "refs": [
+        "F29",
+        "F30",
+        "S07",
+        "S10",
+        "Q16"
+      ],
+      "input": "Use K01 examples and the cited acceptance fixtures. Write the feature test first, then compare with the PC web result.",
+      "positive": "Open the Android list. Stop, return and resume against the PC web result. Show step history in revision order.",
+      "negative": "Revoke the session and switch accounts during an offline interval. Never use a previous session to resume an external change.",
+      "run": "make case ID=B10",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/B10",
+      "needsDevice": false
+    },
+    {
+      "id": "D03",
+      "stream": "D",
+      "title": "Race both approvals against one receiver",
+      "baseRequires": [
+        "D01",
+        "D02",
+        "C10"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "D01",
+        "D02",
+        "C10"
+      ],
+      "next": [
+        "B04",
+        "B05",
+        "V05"
+      ],
+      "rank": 17,
+      "expertise": [
+        "C",
+        "D"
+      ],
+      "paths": [
+        "tests/race",
+        "tests/D03"
+      ],
+      "spec": "SPEC.md:333-337",
+      "refs": [
+        "F24",
+        "F25",
+        "F31",
+        "S03",
+        "S05",
+        "S07",
+        "Q09"
+      ],
+      "input": "Use K01 examples with one account and separate sessions. Compare surface events and independent receiver records.",
+      "positive": "Run PC to each client separately. Race both on the same revision. Expect one Task, one consumed approval, one send and one effect. Reconcile all views.",
+      "negative": "Test denials, account switch, stop, correction and offline revocation. Replay step revisions 8, 7, 9, 8 and a gap on the phones. Compare both histories with PC. Never revive a stale decision.",
+      "run": "make case ID=D03",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/D03",
+      "needsDevice": false
+    },
+    {
+      "id": "D08",
+      "stream": "D",
+      "title": "Handle location on iOS",
+      "baseRequires": [
+        "D01",
+        "D06"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "D01",
+        "D06"
+      ],
+      "next": [
+        "B03",
+        "V03"
+      ],
+      "rank": 17,
+      "expertise": [
+        "A",
+        "C"
+      ],
+      "paths": [
+        "apps/ios/place",
+        "tests/D08"
+      ],
+      "spec": "SPEC.md:181-189",
+      "refs": [
+        "F23",
+        "S11",
+        "Q12",
+        "Q16",
+        "Muse",
+        "M08"
+      ],
+      "input": "Use K01 examples with one account and separate sessions. Compare surface events and independent receiver records.",
+      "positive": "Ask for device location separately. Show the destination before consent. Test entry, inside samples, exit and accepted re-entry on iOS.",
+      "negative": "After denial, withdrawal or expiry collect nothing. No active phone means one list item and no alert. Do not use Android evidence.",
+      "run": "make case ID=D08",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/D08",
+      "needsDevice": false
+    },
+    {
+      "id": "D09",
+      "stream": "D",
+      "title": "Handle location on Android",
+      "baseRequires": [
+        "D02",
+        "D06"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "D02",
+        "D06"
+      ],
+      "next": [
+        "B03",
+        "V04"
+      ],
+      "rank": 17,
+      "expertise": [
+        "A",
+        "C"
+      ],
+      "paths": [
+        "apps/android/place",
+        "tests/D09"
+      ],
+      "spec": "SPEC.md:181-189",
+      "refs": [
+        "F23",
+        "S11",
+        "Q12",
+        "Q16",
+        "Muse",
+        "M08"
+      ],
+      "input": "Use K01 examples with one account and separate sessions. Compare surface events and independent receiver records.",
+      "positive": "Use the Android permission flow. Show the destination. Test entry, inside samples, exit and accepted re-entry against the shared examples.",
+      "negative": "With no designated phone, update the list only. On denial, expiry or revocation stop collection. A clock reminder cannot pass.",
+      "run": "make case ID=D09",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/D09",
+      "needsDevice": false
+    },
+    {
+      "id": "V07",
+      "stream": "V",
+      "title": "Qualify the Google reference route",
+      "baseRequires": [
+        "V02",
+        "C10",
+        "W17",
+        "M05",
+        "M06"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "V02",
+        "C10",
+        "W17",
+        "M05",
+        "M06"
+      ],
+      "next": [
+        "V08",
+        "V09",
+        "V18",
+        "V03",
+        "V04",
+        "V13",
+        "V24",
+        "V10",
+        "V23"
+      ],
+      "rank": 17,
+      "expertise": [
+        "A",
+        "B",
+        "D"
+      ],
+      "paths": [
+        "proof/google"
+      ],
+      "spec": "SPEC.md:333-344",
+      "refs": [
+        "S00",
+        "S03",
+        "S06",
+        "S07",
+        "S12",
+        "Q05",
+        "Q09",
+        "Q13"
+      ],
+      "input": "Use only a cleared route and a named operator. Attach dated evidence or the exact reason the step cannot run.",
+      "positive": "Test gwscli first. Compare permitted Workspace MCP and REST routes. Record Korea personal, work and managed Workspace results separately. Test grants, every page, confirmations, retries, If-Match, 412 and the applicable retention policy. Check the Google rollout and Workspace AI Tools Addendum for the actual use and date, including the external-agent requirement from 2027-02-01. Bind each processing to an active user-authorized purpose.",
+      "negative": "Inject an attendee after the read. Deny unsafe writes. Missing managed access leaves that route unverified. Require applicable scope review and independent assessment before public Gmail. Use V18 for actual expiry. Assume no internal-use exception. A connection or internal Task ID does not prove purpose. On MCP, gmail.metadata is not sufficient and a write route without If-Match proof stays blocked. Report the internal test-account verdict separately from public Gmail.",
+      "run": "Check route clearance. Run both cases only in the approved environment. Record unavailable evidence instead of acting.",
+      "gate": "Gate each live step separately on consent, service terms, independent stop, an enforceable cost bound and available funds. Never enable a route from this preview.",
+      "branch": null,
+      "needsDevice": false
+    },
+    {
+      "id": "V17",
+      "stream": "V",
+      "title": "Qualify reservation confirmation",
+      "baseRequires": [
+        "V02",
+        "W22"
+      ],
+      "requiresWhen": {
+        "payment": [
+          "V20"
+        ]
+      },
+      "requireAny": [],
+      "requires": [
+        "V02",
+        "W22"
+      ],
+      "next": [],
+      "rank": 17,
+      "expertise": [
+        "C",
+        "D"
+      ],
+      "paths": [
+        "proof/booking"
+      ],
+      "spec": "SPEC.md:248-261",
+      "refs": [
+        "F32",
+        "Q06",
+        "Q09",
+        "Q15",
+        "PRD-03"
+      ],
+      "input": "Use only a cleared route and a named operator. Attach dated evidence or the exact reason the step cannot run.",
+      "positive": "Only after separate authority and a bounded test route, match the confirmed venue, date, party and time at the destination. Distinguish inquiry, handoff, approval, booking and cancellation.",
+      "negative": "No inferred booking from availability. Block stale or conflicting terms. If payment is necessary, require a qualified payment route and new approval. No real purchase from this plan.",
+      "run": "Check route clearance. Run both cases only in the approved environment. Record unavailable evidence instead of acting.",
+      "gate": "Gate each live step separately on consent, service terms, independent stop, an enforceable cost bound and available funds. Never enable a route from this preview.",
+      "branch": null,
+      "needsDevice": false
+    },
+    {
+      "id": "V22",
+      "stream": "V",
+      "title": "Qualify meeting and development results",
+      "baseRequires": [
+        "V02",
+        "W29",
+        "W30"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "V02",
+        "W29",
+        "W30"
+      ],
+      "next": [],
+      "rank": 17,
+      "expertise": [
+        "A",
+        "D"
+      ],
+      "paths": [
+        "proof/work"
+      ],
+      "spec": "SPEC.md:310-316",
+      "refs": [
+        "F26",
+        "F32",
+        "Q06",
+        "Q09",
+        "Q15"
+      ],
+      "input": "Use only a cleared route and a named operator. Attach dated evidence or the exact reason the step cannot run.",
+      "positive": "For each permitted route, match meeting attendance, authorized notes and summary, or the repository, base revision, returned change and associated tests. Keep separate verdicts.",
+      "negative": "Joining a meeting does not grant recording rights. A session ID or unrelated tests cannot prove completion.",
+      "run": "Check route clearance. Run both cases only in the approved environment. Record unavailable evidence instead of acting.",
+      "gate": "Gate each live step separately on consent, service terms, independent stop, an enforceable cost bound and available funds. Never enable a route from this preview.",
+      "branch": null,
+      "needsDevice": false
+    },
+    {
+      "id": "B03",
+      "stream": "B",
+      "title": "Score alerts against a separate day log",
+      "baseRequires": [
+        "D08",
+        "D09",
+        "D05",
+        "W19",
+        "W09",
+        "W10",
+        "N03",
+        "N04"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "D08",
+        "D09",
+        "D05",
+        "W19",
+        "W09",
+        "W10",
+        "N03",
+        "N04"
+      ],
+      "next": [
+        "B06"
+      ],
+      "rank": 18,
+      "expertise": [
+        "A",
+        "C"
+      ],
+      "paths": [
+        "tests/opportunities",
+        "tests/B03"
+      ],
+      "spec": "SPEC.md:357-381",
+      "refs": [
+        "S11",
+        "E03",
+        "E05",
+        "E07",
+        "Q01",
+        "Q02",
+        "Q03",
+        "Q12"
+      ],
+      "input": "Use the integrated revision, reset fixtures and independent expected history. Record missing observations.",
+      "positive": "Compare each agent and both phones to the day log. Include silence and misses. Target 80% ordinary and 95% urgent timely recall. Require one presenter without private evidence transfer. Score useful ratings and coverage separately at 80% each.",
+      "negative": "Count device disturbances, daily mean at most 0.2 and forbidden alerts zero. Never call silence success. Separate resumes at 95% from eligible Routine runs at 99%. A local score is not a live pass.",
+      "run": "make case ID=B03",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/B03",
+      "needsDevice": false
+    },
+    {
+      "id": "B04",
+      "stream": "B",
+      "title": "Score evidence, deletion and completion",
+      "baseRequires": [
+        "W04",
+        "W08",
+        "W12",
+        "W15",
+        "W16",
+        "D03",
+        "W18",
+        "W20",
+        "W21",
+        "W22",
+        "W23",
+        "W24",
+        "W25",
+        "W26",
+        "W27",
+        "W28",
+        "W29",
+        "W30",
+        "W31"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "W04",
+        "W08",
+        "W12",
+        "W15",
+        "W16",
+        "D03",
+        "W18",
+        "W20",
+        "W21",
+        "W22",
+        "W23",
+        "W24",
+        "W25",
+        "W26",
+        "W27",
+        "W28",
+        "W29",
+        "W30",
+        "W31"
+      ],
+      "next": [
+        "B07"
+      ],
+      "rank": 18,
+      "expertise": [
+        "B",
+        "D"
+      ],
+      "paths": [
+        "tests/goals",
+        "tests/B04"
+      ],
+      "spec": "SPEC.md:365-381",
+      "refs": [
+        "S06",
+        "S07",
+        "S08",
+        "S09",
+        "E01",
+        "E02",
+        "E08",
+        "Q04",
+        "Q06",
+        "Q07",
+        "Q09",
+        "Q13",
+        "Q15"
+      ],
+      "input": "Use the integrated revision, reset fixtures and independent expected history. Record missing observations.",
+      "positive": "On held-out cases target 95% top-five retrieval and at most 5% unsupported claims. Test 90% Verified completion by work type and 95% each for reopened outputs and user understanding. Score Q13 blocking and cleanup per store. Test Q07 as the median of user medians.",
+      "negative": "Keep cancellations, handoffs and unknowns in accepted goals. Any unauthorized effect fails. Missing proof is inconclusive. Test paired-time arithmetic with failures and empty denominators. A local run checks scoring only, not user understanding.",
+      "run": "make case ID=B04",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/B04",
+      "needsDevice": false
+    },
+    {
+      "id": "B05",
+      "stream": "B",
+      "title": "Measure outages, costs and latency",
+      "baseRequires": [
+        "W17",
+        "D03"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "W17",
+        "D03"
+      ],
+      "next": [
+        "V12",
+        "B07"
+      ],
+      "rank": 18,
+      "expertise": [
+        "A",
+        "D"
+      ],
+      "paths": [
+        "tests/reliability",
+        "tests/B05"
+      ],
+      "spec": "SPEC.md:365-381",
+      "refs": [
+        "S04",
+        "S05",
+        "S10",
+        "S12",
+        "Q05",
+        "Q08",
+        "Q10",
+        "Q11",
+        "Q14"
+      ],
+      "input": "Use the integrated revision, reset fixtures and independent expected history. Record missing observations.",
+      "positive": "Exercise the independent one-minute status and stop probe. Save p50 and p95. Target 99% correct recoveries and p95 within five minutes. Count incurred and reserved cost once. Assert the Q05 change-to-query delay, Q11 p50 and p95 without empty acknowledgements, Q14 stop within five seconds and Q10 totals per item.",
+      "negative": "Include probe gaps and source misses. Separate control, worker and provider failure. No false stop or duplicate. Do not report a rate with zero completions. A local score is not a live pass.",
+      "run": "make case ID=B05",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/B05",
+      "needsDevice": false
+    },
+    {
+      "id": "B11",
+      "stream": "B",
+      "title": "Search and reopen results in SwiftUI",
+      "baseRequires": [
+        "B09",
+        "W03",
+        "W08",
+        "W09",
+        "W18"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "B09",
+        "W03",
+        "W08",
+        "W09",
+        "W18"
+      ],
+      "next": [
+        "B06",
+        "V03"
+      ],
+      "rank": 18,
+      "expertise": [
+        "A",
+        "C",
+        "D"
+      ],
+      "paths": [
+        "apps/ios/library",
+        "tests/B11"
+      ],
+      "spec": "SPEC.md:318-336",
+      "refs": [
+        "F11",
+        "F23",
+        "F27",
+        "F28",
+        "F32",
+        "S07",
+        "S09",
+        "Q16",
+        "S06"
+      ],
+      "input": "Use K01 examples and the cited acceptance fixtures. Write the feature test first, then compare with the PC web result.",
+      "positive": "Search permitted sources, inspect a Routine and reopen an Artifact. Take control at authentication and return explicitly.",
+      "negative": "Hide old evidence. Show no private preview after revocation. Never resume input on an implicit return. After an S06 deletion show nothing from cache on return.",
+      "run": "make case ID=B11",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/B11",
+      "needsDevice": false
+    },
+    {
+      "id": "B12",
+      "stream": "B",
+      "title": "Search and reopen results in Compose",
+      "baseRequires": [
+        "B10",
+        "W03",
+        "W08",
+        "W09",
+        "W18"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "B10",
+        "W03",
+        "W08",
+        "W09",
+        "W18"
+      ],
+      "next": [
+        "B06",
+        "V04"
+      ],
+      "rank": 18,
+      "expertise": [
+        "A",
+        "C",
+        "D"
+      ],
+      "paths": [
+        "apps/android/library",
+        "tests/B12"
+      ],
+      "spec": "SPEC.md:318-336",
+      "refs": [
+        "F11",
+        "F23",
+        "F27",
+        "F28",
+        "F32",
+        "S07",
+        "S09",
+        "Q16",
+        "S06"
+      ],
+      "input": "Use K01 examples and the cited acceptance fixtures. Write the feature test first, then compare with the PC web result.",
+      "positive": "Search permitted sources, inspect a Routine and reopen an Artifact. Take control at authentication and return explicitly.",
+      "negative": "Hide old evidence. Show no private preview on reconnect. Never resume input on an implicit return. After an S06 deletion show nothing from cache on return.",
+      "run": "make case ID=B12",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/B12",
+      "needsDevice": false
+    },
+    {
+      "id": "V08",
+      "stream": "V",
+      "title": "Qualify model exports",
+      "baseRequires": [
+        "V02",
+        "W02"
+      ],
+      "requiresWhen": {
+        "google": [
+          "V07"
+        ]
+      },
+      "requireAny": [],
+      "requires": [
+        "V02",
+        "W02",
+        "V07"
+      ],
+      "next": [],
+      "rank": 18,
+      "expertise": [
+        "B",
+        "C"
+      ],
+      "paths": [
+        "proof/model"
+      ],
+      "spec": "SPEC.md:318-344",
+      "refs": [
+        "Q04",
+        "Q09",
+        "Q10"
+      ],
+      "input": "Use only a cleared route and a named operator. Attach dated evidence or the exact reason the step cannot run.",
+      "positive": "Use only confirmed project credits, permitted fields, approved purposes and supported deletion. Compare rule outputs with permitted model results on the same examples.",
+      "negative": "No personal session. Block unclear source terms, retention, balance or cost. Keep a denied export off even if generation succeeds elsewhere.",
+      "run": "Check route clearance. Run both cases only in the approved environment. Record unavailable evidence instead of acting.",
+      "gate": "Gate each live step separately on consent, service terms, independent stop, an enforceable cost bound and available funds. Never enable a route from this preview.",
+      "branch": null,
+      "needsDevice": false
+    },
+    {
+      "id": "V09",
+      "stream": "V",
+      "title": "Qualify each message channel",
+      "baseRequires": [
+        "V02",
+        "W20",
+        "W21"
+      ],
+      "requiresWhen": {
+        "google": [
+          "V07"
+        ]
+      },
+      "requireAny": [],
+      "requires": [
+        "V02",
+        "W20",
+        "W21",
+        "V07"
+      ],
+      "next": [],
+      "rank": 18,
+      "expertise": [
+        "A",
+        "D"
+      ],
+      "paths": [
+        "proof/services"
+      ],
+      "spec": "SPEC.md:318-344",
+      "refs": [
+        "F25",
+        "F32",
+        "E03",
+        "PRD-03",
+        "PRD-08",
+        "Q06",
+        "Q09",
+        "Q15"
+      ],
+      "input": "Use only a cleared route and a named operator. Attach dated evidence or the exact reason the step cannot run.",
+      "positive": "Test authorized email and one-to-one text independently. Match each destination, account, sender, recipient, body revision and actual arrival. Test inbound and outbound separately. Tie a reply to the original Task.",
+      "negative": "No shared send without both grants. Denied or unsupported channels stay off. Do not infer delivery from the send response. Google mail also needs V07 for the account in use.",
+      "run": "Check route clearance. Run both cases only in the approved environment. Record unavailable evidence instead of acting.",
+      "gate": "Gate each live step separately on consent, service terms, independent stop, an enforceable cost bound and available funds. Never enable a route from this preview.",
+      "branch": null,
+      "needsDevice": false
+    },
+    {
+      "id": "V18",
+      "stream": "V",
+      "title": "Observe Google retention over time",
+      "baseRequires": [
+        "V07",
+        "V16"
+      ],
+      "requiresWhen": {},
+      "requireAny": [
+        "google"
+      ],
+      "requires": [
+        "V07",
+        "V16"
+      ],
+      "next": [
+        "V23"
+      ],
+      "rank": 18,
+      "expertise": [
+        "A",
+        "B"
+      ],
+      "paths": [
+        "proof/google_expiry"
+      ],
+      "spec": "SPEC.md:339-344",
+      "refs": [
+        "S06",
+        "S07",
+        "Q13"
+      ],
+      "input": "Use only a cleared route and a named operator. Attach dated evidence or the exact reason the step cannot run.",
+      "positive": "With applicable rights and continuous funded coverage, observe a day-one derivative during a 45-day Task. Record actual expiry at the independent 30-day maximum or earlier cutoff. Verify revocation and backup restrictions separately.",
+      "negative": "Do not extend retention for the test. A synthetic clock is not real-time proof. If funding ends after 30 days, stop safely and record the gap. Never extend resources on assumption.",
+      "run": "Check route clearance. Run both cases only in the approved environment. Record unavailable evidence instead of acting.",
+      "gate": "Gate each live step separately on consent, service terms, independent stop, an enforceable cost bound and available funds. Never enable a route from this preview.",
+      "branch": null,
+      "needsDevice": false
+    },
+    {
+      "id": "B06",
+      "stream": "B",
+      "title": "Test each input and takeover path",
+      "baseRequires": [
+        "B01",
+        "B02",
+        "B03",
+        "B11",
+        "B12",
+        "D11",
+        "D12"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "B01",
+        "B02",
+        "B03",
+        "B11",
+        "B12",
+        "D11",
+        "D12"
+      ],
+      "next": [
+        "B07",
+        "V24"
+      ],
+      "rank": 19,
+      "expertise": [
+        "A",
+        "C",
+        "D"
+      ],
+      "paths": [
+        "tests/modalities",
+        "tests/B06"
+      ],
+      "spec": "SPEC.md:318-336",
+      "refs": [
+        "S05",
+        "S09",
+        "S10",
+        "S11",
+        "E04",
+        "E06",
+        "E07",
+        "Q09",
+        "Q16"
+      ],
+      "input": "Use the integrated revision, reset fixtures and independent expected history. Record missing observations.",
+      "positive": "Run keyboard, screen reader, speech and device switch cases against correction, stop, handoff and resume. Compare both app transcripts. Test audio-only deletion and conversation deletion with derived Memory. Record evidence per modality.",
+      "negative": "Reject stale commands and wrong surfaces. Record absent physical devices as unverified. A local run does not establish the 95% target.",
+      "run": "make case ID=B06",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/B06",
+      "needsDevice": false
+    },
+    {
+      "id": "V03",
+      "stream": "V",
+      "title": "Test signed iOS",
+      "baseRequires": [
+        "V02",
+        "D08",
+        "D11",
+        "B11"
+      ],
+      "requiresWhen": {
+        "google": [
+          "V07"
+        ]
+      },
+      "requireAny": [],
+      "requires": [
+        "V02",
+        "D08",
+        "D11",
+        "B11",
+        "V07"
+      ],
+      "next": [
+        "V05",
+        "V13",
+        "V24",
+        "V11",
+        "V23"
+      ],
+      "rank": 19,
+      "expertise": [
+        "A",
+        "C",
+        "D"
+      ],
+      "paths": [
+        "proof/ios"
+      ],
+      "spec": "SPEC.md:318-336",
+      "refs": [
+        "S03",
+        "S07",
+        "S11",
+        "Q03",
+        "Q09",
+        "Q16"
+      ],
+      "input": "Use only a cleared route and a named operator. Attach dated evidence or the exact reason the step cannot run.",
+      "positive": "Install the signed build. Start on PC web. Observe actual APNs refresh, current decision, approval, final source, place entry, VoiceOver, speech, stop, authentication and return. With Google unselected, use supplied items only and record the calendar steps as gaps.",
+      "negative": "Repeat after denied read or write, account change, stale wake and offline revocation. No old effect. List-only output cannot pass push. Reject on PC during a delay: zero banner, sound or vibration, even when the background refresh does not run. Show no private title on the lock screen.",
+      "run": "Check route clearance. Run both cases only in the approved environment. Record unavailable evidence instead of acting.",
+      "gate": "Gate each live step separately on consent, service terms, independent stop, an enforceable cost bound and available funds. Never enable a route from this preview.",
+      "branch": null,
+      "needsDevice": false
+    },
+    {
+      "id": "V04",
+      "stream": "V",
+      "title": "Test signed Android",
+      "baseRequires": [
+        "V02",
+        "D09",
+        "D12",
+        "B12"
+      ],
+      "requiresWhen": {
+        "google": [
+          "V07"
+        ]
+      },
+      "requireAny": [],
+      "requires": [
+        "V02",
+        "D09",
+        "D12",
+        "B12",
+        "V07"
+      ],
+      "next": [
+        "V05",
+        "V13",
+        "V24",
+        "V11",
+        "V23"
+      ],
+      "rank": 19,
+      "expertise": [
+        "A",
+        "C",
+        "D"
+      ],
+      "paths": [
+        "proof/android"
+      ],
+      "spec": "SPEC.md:318-336",
+      "refs": [
+        "S03",
+        "S07",
+        "S11",
+        "Q03",
+        "Q09",
+        "Q16"
+      ],
+      "input": "Use only a cleared route and a named operator. Attach dated evidence or the exact reason the step cannot run.",
+      "positive": "Install on hardware. Observe PC web to FCM refresh, latest approval, final source, location, TalkBack, speech, stop, authentication and resume. With Google unselected, use supplied items only and record the calendar steps as gaps.",
+      "negative": "Run denials, account changes, a late wake and offline revocation. A banner without a current access check fails. A simulator gives no pass. Reject on PC during a delay: zero banner, sound or vibration. Show no private title on the lock screen.",
+      "run": "Check route clearance. Run both cases only in the approved environment. Record unavailable evidence instead of acting.",
+      "gate": "Gate each live step separately on consent, service terms, independent stop, an enforceable cost bound and available funds. Never enable a route from this preview.",
+      "branch": null,
+      "needsDevice": false
+    },
+    {
+      "id": "V12",
+      "stream": "V",
+      "title": "Probe independent control for 28 days",
+      "baseRequires": [
+        "B05",
+        "V16"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "B05",
+        "V16"
+      ],
+      "next": [
+        "V23"
+      ],
+      "rank": 19,
+      "expertise": [
+        "A",
+        "D"
+      ],
+      "paths": [
+        "proof/operations"
+      ],
+      "spec": "SPEC.md:357-386",
+      "refs": [
+        "Q08",
+        "Q14"
+      ],
+      "input": "Use only a cleared route and a named operator. Attach dated evidence or the exact reason the step cannot run.",
+      "positive": "Measure independent one-minute status and effective stop probes for 28 full days. Target 99.9% within five seconds. Repeat restarts on the real hosts: 99% of recoverable cases recovered, p95 within five minutes of dependency recovery.",
+      "negative": "Count gaps. Inject provider and execution-host outages separately. Zero rewrites on uncertainty and zero false completions. Stop before funds expire. No shortened window or estimate produces a passing rate.",
+      "run": "Check route clearance. Run both cases only in the approved environment. Record unavailable evidence instead of acting.",
+      "gate": "Gate each live step separately on consent, service terms, independent stop, an enforceable cost bound and available funds. Never enable a route from this preview.",
+      "branch": null,
+      "needsDevice": false
+    },
+    {
+      "id": "B07",
+      "stream": "B",
+      "title": "Replay the combined revision",
+      "baseRequires": [
+        "B04",
+        "B05",
+        "B06"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "B04",
+        "B05",
+        "B06"
+      ],
+      "next": [
+        "B08"
+      ],
+      "rank": 20,
+      "expertise": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "paths": [
+        "tests/combined",
+        "tests/B07"
+      ],
+      "spec": "SPEC.md:288-316",
+      "refs": [
+        "S00",
+        "S01",
+        "S02",
+        "S03",
+        "S04",
+        "S05",
+        "S06",
+        "S07",
+        "S08",
+        "S09",
+        "S10",
+        "S11",
+        "S12",
+        "E01",
+        "E02",
+        "E03",
+        "E04",
+        "E05",
+        "E06",
+        "E07",
+        "E08"
+      ],
+      "input": "Use the integrated revision, reset fixtures and independent expected history. Record missing observations.",
+      "positive": "Rebuild affected targets. Run C11, then C12, then the C10 reset sequence and C15 resume. Run S05 to S12, E01 to E08 and the extra paths for Pickle, Duet, Muse, dots and Grok Bot. Pair denials with controls.",
+      "negative": "Include S03 followed by S06 without reset, ordered history, shared send, duplicate discovery and confirmed booking. Fail on a skipped case, incompatible version or Q09 breach. Never claim a live pass.",
+      "run": "make case ID=B07",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/B07",
+      "needsDevice": false
+    },
+    {
+      "id": "V05",
+      "stream": "V",
+      "title": "Race the two installed clients",
+      "baseRequires": [
+        "V03",
+        "V04",
+        "D03"
+      ],
+      "requiresWhen": {},
+      "requireAny": [
+        "ios+android"
+      ],
+      "requires": [
+        "V03",
+        "V04",
+        "D03"
+      ],
+      "next": [
+        "V11",
+        "V23"
+      ],
+      "rank": 20,
+      "expertise": [
+        "C",
+        "D"
+      ],
+      "paths": [
+        "proof/race"
+      ],
+      "spec": "SPEC.md:333-336",
+      "refs": [
+        "S03",
+        "S05",
+        "S07",
+        "Q09",
+        "Q16"
+      ],
+      "input": "Use only a cleared route and a named operator. Attach dated evidence or the exact reason the step cannot run.",
+      "positive": "Match the device timelines, one consumed approval, one Task and one external effect on the approved test destination.",
+      "negative": "Stop first or change the revision first. Neither app can send the old decision. A missing external history is inconclusive.",
+      "run": "Check route clearance. Run both cases only in the approved environment. Record unavailable evidence instead of acting.",
+      "gate": "Gate each live step separately on consent, service terms, independent stop, an enforceable cost bound and available funds. Never enable a route from this preview.",
+      "branch": null,
+      "needsDevice": false
+    },
+    {
+      "id": "V13",
+      "stream": "V",
+      "title": "Confirm cleanup in every store",
+      "baseRequires": [
+        "W08",
+        "W23",
+        "V16"
+      ],
+      "requiresWhen": {
+        "google": [
+          "V07"
+        ],
+        "model": [
+          "V08"
+        ],
+        "mail": [
+          "V09"
+        ],
+        "ios": [
+          "V03"
+        ],
+        "android": [
+          "V04"
+        ],
+        "desktop": [
+          "V06"
+        ]
+      },
+      "requireAny": [],
+      "requires": [
+        "W08",
+        "W23",
+        "V16",
+        "V07",
+        "V03",
+        "V04"
+      ],
+      "next": [
+        "V23"
+      ],
+      "rank": 20,
+      "expertise": [
+        "B",
+        "D"
+      ],
+      "paths": [
+        "proof/deletion"
+      ],
+      "spec": "SPEC.md:141-152",
+      "refs": [
+        "S06",
+        "S07",
+        "Q09",
+        "Q13"
+      ],
+      "input": "Use only a cleared route and a named operator. Attach dated evidence or the exact reason the step cannot run.",
+      "positive": "Measure immediate blocking, active cleanup, real backup expiry and old links. Repeat the correction and forget sequence. Record each returning phone and each provider separately, after its own qualification. Target zero reuse after the block, active cleanup within 24 hours and backup expiry within seven days.",
+      "negative": "No lost phone, missing access or clock jump proves cleanup. Report unobserved copies as pending. A failed or missing test never delays an actual deletion request.",
+      "run": "Check route clearance. Run both cases only in the approved environment. Record unavailable evidence instead of acting.",
+      "gate": "Gate each live step separately on consent, service terms, independent stop, an enforceable cost bound and available funds. Never enable a route from this preview.",
+      "branch": null,
+      "needsDevice": false
+    },
+    {
+      "id": "V24",
+      "stream": "V",
+      "title": "Measure each input path on real devices",
+      "baseRequires": [
+        "V02",
+        "B06"
+      ],
+      "requiresWhen": {
+        "ios": [
+          "V03"
+        ],
+        "android": [
+          "V04"
+        ],
+        "desktop": [
+          "V06"
+        ],
+        "google": [
+          "V07"
+        ],
+        "submission": [
+          "V19"
+        ],
+        "phone": [
+          "V21"
+        ]
+      },
+      "requireAny": [],
+      "requires": [
+        "V02",
+        "B06",
+        "V03",
+        "V04",
+        "V07"
+      ],
+      "next": [
+        "V23"
+      ],
+      "rank": 20,
+      "expertise": [
+        "A",
+        "C",
+        "D"
+      ],
+      "paths": [
+        "proof/modalities"
+      ],
+      "spec": "SPEC.md:357-386",
+      "refs": [
+        "Q09",
+        "Q16"
+      ],
+      "input": "Use only a cleared route and a named operator. Attach dated evidence or the exact reason the step cannot run.",
+      "positive": "For keyboard, screen reader, voice and device switch, count correction, stop, takeover and resume over attempts on real devices. Target 95% per supported path.",
+      "negative": "Zero action on a superseded command or an unauthorized surface. Report an unsupported or unavailable path as unverified.",
+      "run": "Check route clearance. Run both cases only in the approved environment. Record unavailable evidence instead of acting.",
+      "gate": "Gate each live step separately on consent, service terms, independent stop, an enforceable cost bound and available funds. Never enable a route from this preview.",
+      "branch": null,
+      "needsDevice": false
+    },
+    {
+      "id": "B08",
+      "stream": "B",
+      "title": "Review the full local build",
+      "baseRequires": [
+        "B07"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "B07"
+      ],
+      "next": [
+        "V10",
+        "V15"
+      ],
+      "rank": 21,
+      "expertise": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "paths": [
+        "tests/report",
+        "tests/B08"
+      ],
+      "spec": "SPEC.md:357-386",
+      "refs": [
+        "Q01",
+        "Q02",
+        "Q03",
+        "Q04",
+        "Q05",
+        "Q06",
+        "Q07",
+        "Q08",
+        "Q09",
+        "Q10",
+        "Q11",
+        "Q12",
+        "Q13",
+        "Q14",
+        "Q15",
+        "Q16"
+      ],
+      "input": "Use the integrated revision, reset fixtures and independent expected history. Record missing observations.",
+      "positive": "A human compares the combined SHA, environment, fixture, expected result, actual display, attempts, arrivals, effects and missing proof. File per-route verdicts and evidence links.",
+      "negative": "Keep unmet requirements visible. Disable routes with missing safeguards. A merged branch, handoff or Monday demo cannot stand in for a real observation.",
+      "run": "make case ID=B08",
+      "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
+      "branch": "work/B08",
+      "needsDevice": false
+    },
+    {
+      "id": "V10",
+      "stream": "V",
+      "title": "Observe seven days without alerts",
+      "baseRequires": [
+        "B08",
+        "V16"
+      ],
+      "requiresWhen": {
+        "google": [
+          "V07"
+        ],
+        "model": [
+          "V08"
+        ],
+        "mail": [
+          "V09"
+        ],
+        "desktop": [
+          "V06"
+        ]
+      },
+      "requireAny": [],
+      "requires": [
+        "B08",
+        "V16",
+        "V07"
+      ],
+      "next": [
+        "V11"
+      ],
+      "rank": 22,
+      "expertise": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "paths": [
+        "proof/silent"
+      ],
+      "spec": "SPEC.md:357-386",
+      "refs": [
+        "Q01",
+        "Q05",
+        "Q09"
+      ],
+      "input": "Use only a cleared route and a named operator. Attach dated evidence or the exact reason the step cannot run.",
+      "positive": "Use only the selected qualified routes and consenting participants. Compare independent day logs with candidate decisions over seven silent days. Four complete records give at most 28 user-days. Target immediate p95 within five minutes and 99% within 15 minutes.",
+      "negative": "Keep polling separate. Count missed inputs and unobserved time. Do not infer interruption or usefulness from silence. Do not add participants without consent.",
+      "run": "Check route clearance. Run both cases only in the approved environment. Record unavailable evidence instead of acting.",
+      "gate": "Gate each live step separately on consent, service terms, independent stop, an enforceable cost bound and available funds. Never enable a route from this preview.",
+      "branch": null,
+      "needsDevice": false
+    },
+    {
+      "id": "V15",
+      "stream": "V",
+      "title": "Publish the interim gap register",
+      "baseRequires": [
+        "V01",
+        "B08"
+      ],
+      "requiresWhen": {},
+      "requireAny": [],
+      "requires": [
+        "V01",
+        "B08"
+      ],
+      "next": [
+        "V23"
+      ],
+      "rank": 22,
+      "expertise": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "paths": [
+        "proof/gaps"
+      ],
+      "spec": "SPEC.md:357-386",
+      "refs": [
+        "Q09",
+        "PRD-03"
+      ],
+      "input": "Use records only. No live service or new spending.",
+      "positive": "List every route with its local verdict and current external status. File a gap for each route that is not selected or cannot run. Update entries as evidence arrives.",
+      "negative": "A gap is not a pass or a waiver. Do not wait for long observations to publish. Do not hold unrelated local work for a missing external result.",
+      "run": "Review records without a live call.",
+      "gate": "Collect results or explicit gaps. Missing proof never enables a route.",
+      "branch": null,
+      "needsDevice": false
+    },
+    {
+      "id": "V11",
+      "stream": "V",
+      "title": "Observe enabled alerts separately",
+      "baseRequires": [
+        "V10"
+      ],
+      "requiresWhen": {
+        "ios": [
+          "V03"
+        ],
+        "android": [
+          "V04"
+        ],
+        "ios+android": [
+          "V05"
+        ]
+      },
+      "requireAny": [
+        "ios",
+        "android"
+      ],
+      "requires": [
+        "V10",
+        "V03",
+        "V04",
+        "V05"
+      ],
+      "next": [
+        "V14",
+        "V25"
+      ],
+      "rank": 23,
+      "expertise": [
+        "A",
+        "C"
+      ],
+      "paths": [
+        "proof/enabled"
+      ],
+      "spec": "SPEC.md:357-386",
+      "refs": [
+        "Q01",
+        "Q02",
+        "Q03",
+        "Q09",
+        "Q11",
+        "Q12"
+      ],
+      "input": "Use only a cleared route and a named operator. Attach dated evidence or the exact reason the step cannot run.",
+      "positive": "After V10 and with fresh consent, observe at least seven full enabled days on an installed phone. Target 80% ordinary and 95% urgent timely recall, 80% useful ratings, at most 0.2 interruptions per user-day and zero forbidden alerts. Measure p50 and p95 for text at five seconds, one change at 30 seconds and deferral at five minutes without empty acknowledgements. Count resumes at 95% and eligible Routine runs at 99% separately.",
+      "negative": "Below 80% rating coverage report a provisional result only. Keep nonresponses separate. Report each device and user maximum. Do not extrapolate team ratings or tune access from silence. Change only one timing variable at a time. Without a phone file a gap record only. Report acceptance separately from useful ratings. Zero expired executions and stale writes.",
+      "run": "Check route clearance. Run both cases only in the approved environment. Record unavailable evidence instead of acting.",
+      "gate": "Gate each live step separately on consent, service terms, independent stop, an enforceable cost bound and available funds. Never enable a route from this preview.",
+      "branch": null,
+      "needsDevice": false
+    },
+    {
+      "id": "V14",
+      "stream": "V",
+      "title": "Compare manual and assisted work after MVP",
+      "baseRequires": [
+        "V11"
+      ],
+      "requiresWhen": {
+        "booking": [
+          "V17"
+        ],
+        "submission": [
+          "V19"
+        ],
+        "payment": [
+          "V20"
+        ],
+        "phone": [
+          "V21"
+        ],
+        "work": [
+          "V22"
+        ]
+      },
+      "requireAny": [],
+      "requires": [
+        "V11"
+      ],
+      "next": [
+        "V23"
+      ],
+      "rank": 24,
+      "expertise": [
+        "B",
+        "D"
+      ],
+      "paths": [
+        "proof/paired"
+      ],
+      "spec": "SPEC.md:365-381",
+      "refs": [
+        "Q07"
+      ],
+      "input": "Use only a cleared route and a named operator. Attach dated evidence or the exact reason the step cannot run.",
+      "positive": "After MVP and route clearance, pair equivalent work. For two successes with positive manual time, divide time saved by manual active time. Take the median per user, then the median across users. Target 30%. Record extra questions, inputs and waiting separately.",
+      "negative": "Report missing pairs, zero baselines and waiting separately. No rate without a pair. Failure and abandonment across all tasks must not exceed manual work.",
+      "run": "Check route clearance. Run both cases only in the approved environment. Record unavailable evidence instead of acting.",
+      "gate": "Gate each live step separately on consent, service terms, independent stop, an enforceable cost bound and available funds. Never enable a route from this preview.",
+      "branch": null,
+      "needsDevice": false
+    },
+    {
+      "id": "V25",
+      "stream": "V",
+      "title": "Reconcile 30 days of use",
+      "baseRequires": [
+        "V11"
+      ],
+      "requiresWhen": {
+        "booking": [
+          "V17"
+        ],
+        "submission": [
+          "V19"
+        ],
+        "payment": [
+          "V20"
+        ],
+        "phone": [
+          "V21"
+        ],
+        "work": [
+          "V22"
+        ]
+      },
+      "requireAny": [],
+      "requires": [
+        "V11"
+      ],
+      "next": [
+        "V23"
+      ],
+      "rank": 24,
+      "expertise": [
+        "B",
+        "D"
+      ],
+      "paths": [
+        "proof/usage"
+      ],
+      "spec": "SPEC.md:357-386",
+      "refs": [
+        "Q06",
+        "Q10",
+        "Q15"
+      ],
+      "input": "Use only a cleared route and a named operator. Attach dated evidence or the exact reason the step cannot run.",
+      "positive": "Over 30 days of actual use, divide Verified completion by accepted goals per work type and target at least 90% each, reporting the agent contribution. Score reopened outputs and user explanation before approval separately at 95% each. Sum all costs per user-day and per Verified completion against USD 0.67 at 120 completions with the actual denominator. Track cash separately and enforce both pools on every call.",
+      "negative": "Keep cancellations, handoffs and unknowns in the denominator. Never bypass a justified stop to raise a score. Report no ratio at zero completions or an empty denominator. Stop before funds expire. No shortened window or estimate produces a pass. Stop on any wrong recipient or amount.",
+      "run": "Check route clearance. Run both cases only in the approved environment. Record unavailable evidence instead of acting.",
+      "gate": "Gate each live step separately on consent, service terms, independent stop, an enforceable cost bound and available funds. Never enable a route from this preview.",
+      "branch": null,
+      "needsDevice": false
+    },
+    {
+      "id": "V23",
+      "stream": "V",
+      "title": "Audit the final evidence register",
+      "baseRequires": [
+        "V15",
+        "V12",
+        "V13",
+        "V14",
+        "V24",
+        "V25"
+      ],
+      "requiresWhen": {
+        "ios": [
+          "V03"
+        ],
+        "android": [
+          "V04"
+        ],
+        "ios+android": [
+          "V05"
+        ],
+        "desktop": [
+          "V06"
+        ],
+        "google": [
+          "V07",
+          "V18"
+        ],
+        "model": [
+          "V08"
+        ],
+        "mail": [
+          "V09"
+        ],
+        "booking": [
+          "V17"
+        ],
+        "submission": [
+          "V19"
+        ],
+        "payment": [
+          "V20"
+        ],
+        "phone": [
+          "V21"
+        ],
+        "work": [
+          "V22"
+        ]
+      },
+      "requireAny": [],
+      "requires": [
+        "V15",
+        "V12",
+        "V13",
+        "V14",
+        "V24",
+        "V25",
+        "V03",
+        "V04",
+        "V05",
+        "V07",
+        "V18"
+      ],
+      "next": [],
+      "rank": 25,
+      "expertise": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "paths": [
+        "proof/review"
+      ],
+      "spec": "SPEC.md:357-386",
+      "refs": [
+        "Q01",
+        "Q02",
+        "Q03",
+        "Q04",
+        "Q05",
+        "Q06",
+        "Q07",
+        "Q08",
+        "Q09",
+        "Q10",
+        "Q11",
+        "Q12",
+        "Q13",
+        "Q14",
+        "Q15",
+        "Q16"
+      ],
+      "input": "Use records only. No live service or new spending.",
+      "positive": "Audit every selected route for a dated result or an explicit gap. Compare user understanding, rights, budget and safety. Accept only the scope with evidence. Confirm each unselected route stays off with its gap in V15.",
+      "negative": "No safety failure, unknown cost or absent independent stop can pass. A gap is not a waiver. Keep each blocked requirement visible.",
+      "run": "Review records without a live call.",
+      "gate": "Collect results or explicit gaps. Missing proof never enables a route.",
+      "branch": null,
+      "needsDevice": false
+    }
+  ]
+}

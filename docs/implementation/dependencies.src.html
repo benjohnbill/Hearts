@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Build dependencies</title>
+<style>
+:root{--color-paper:#fffdf7;--color-ink:#1e1e1e;--color-muted:#555555;--color-accent:#1e1e1e;--font-name:Excalifont,Xiaolai,'Comic Shanns',sans-serif;--font-code:'Comic Shanns',Xiaolai,Excalifont,ui-monospace,monospace}
+body{margin:0;background:var(--color-paper);color:var(--color-ink);font-family:var(--font-name)}.frame{overflow-x:auto}svg{display:block;width:100%;min-width:784px;max-width:784px;margin:auto}
+</style></head>
+<body><div class="frame">
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="dependencies-title dependencies-desc" viewBox="0 0 784 480" width="784" height="480">
+<title id="dependencies-title">Build dependencies before live proof</title>
+<desc id="dependencies-desc">K01 opens the native apps and API work in parallel. Shared gates and the sandbox also feed more tasks. Join the web after the API proof. Merge the device, desktop and service cases at B08.</desc>
+<defs><marker id="arrow" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto"><path d="M1 1L10 6L1 11" fill="none" stroke="#1e1e1e" stroke-width="1.6"/></marker></defs>
+<rect width="784" height="480" fill="#fffdf7"/>
+<g fill="none" stroke="#1e1e1e" stroke-width="1.6" marker-end="url(#arrow)">
+<path data-from="K" data-to="M" d="M280 48 H136 Q128 48 128 56 V144"/>
+<path data-from="K" data-to="W" d="M336 80 V104 Q336 112 328 112 H268 Q260 112 260 120 V272"/>
+<path data-from="K" data-to="C" d="M392 80 V144"/>
+<path data-from="K" data-to="N" d="M448 80 V104 Q448 112 456 112 H648 Q656 112 656 120 V144"/>
+<path data-from="M" data-to="W" d="M128 208 V232 Q128 240 136 240 H216 Q224 240 224 248 V272"/>
+<path data-from="C" data-to="W" d="M356 208 V232 Q356 240 348 240 H304 Q296 240 296 248 V272"/>
+<path data-from="C" data-to="D" d="M428 208 V232 Q428 240 436 240 H480 Q488 240 488 248 V272"/>
+<path data-from="N" data-to="D" d="M656 208 V232 Q656 240 648 240 H568 Q560 240 560 248 V272"/>
+<path data-from="D" data-to="W" d="M416 304 H368"/>
+<path data-from="N" data-to="B" d="M720 208 V424 Q720 432 712 432 H500"/>
+<path data-from="C" data-to="B" d="M392 208 V400"/>
+<path data-from="W" data-to="B" d="M260 336 V360 Q260 368 268 368 H348 Q356 368 356 376 V400"/>
+<path data-from="D" data-to="B" d="M524 336 V360 Q524 368 516 368 H436 Q428 368 428 376 V400"/>
+</g>
+<g stroke="#1e1e1e" stroke-width="1.6" fill="#fffdf7">
+<rect x="280" y="16" width="224" height="64" rx="2"/><rect x="20" y="144" width="216" height="64" rx="2"/><rect x="284" y="144" width="216" height="64" rx="2"/><rect x="548" y="144" width="216" height="64" rx="2"/>
+<rect x="152" y="272" width="216" height="64" rx="2"/><rect x="416" y="272" width="216" height="64" rx="2"/><rect x="284" y="400" width="216" height="64" rx="2"/>
+</g>
+<g fill="#1e1e1e" font-family="Excalifont, Xiaolai, sans-serif" font-size="18" text-anchor="middle">
+<text x="392" y="44">K · Contracts</text>
+<text x="128" y="172">M · Memory</text><text x="392" y="172" data-sketch="highlight">C · Calendar API</text><text x="656" y="172">N · Native apps</text>
+<text x="260" y="300">W · More Tasks</text><text x="524" y="300">D · Device handoff</text><text x="392" y="428">B · Build review</text>
+</g>
+<g fill="#555555" font-family="'Comic Shanns', Xiaolai, monospace" font-size="13" text-anchor="middle">
+<text x="392" y="64">contracts + gates</text><text x="128" y="192">isolation + expiry</text><text x="392" y="192">C11 API → C12 web</text><text x="656" y="192">N01 + N02 in parallel</text>
+<text x="260" y="320">privacy + bookings</text><text x="524" y="320">voice + location</text><text x="392" y="448">B08 · local proof</text>
+</g>
+</svg></div></body></html>

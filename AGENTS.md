@@ -1,0 +1,25 @@
+---
+scope: The Hearts product repository. Product documents now, code from work item K00
+authority: SPEC.md defines the behavior to build. GLOSSARY.md defines the terms. docs/adr/ records decisions and their reasons. The code wins over a document once it exists
+decided: 2026-12-20
+---
+
+# Hearts
+
+Hearts is a Proactive Personal Agent. This repository is public.
+
+## Before you change anything
+
+- Read GLOSSARY.md. Write each term as GLOSSARY.md spells it, in every language.
+- Read SPEC.md and the ADRs that apply to the change. PRD.md describes the product behavior that SPEC.md builds.
+- Take work from an Issue. `docs/implementation/plan.html` shows each work item, its prerequisites and its tests. `docs/implementation/dependencies.json` holds the same graph for tools.
+
+## Implementation plan files
+
+Edit `docs/implementation/plan.src.html`. The html-plan runtime generates `plan.html` and `dependencies.json` from that file. The runtime is under the Apache License 2.0 in `docs/implementation/htmlplan-LICENSE`.
+
+## Public data
+
+Commit and post only sanitized evidence: method, revision, counts, verdict and references. Keep raw logs, recordings, message and calendar content, account identifiers, credentials and other personal data in private storage outside the repository. Record each experiment in its Issue: the hypothesis and expected result before the run, then the result and verdict.
+
+Some links in the research documents are plain text. Those sources are team records that are not public. Publish a teammate's research only with the author's consent.
