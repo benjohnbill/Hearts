@@ -11,7 +11,7 @@
 
 ## Identity · Who decides?
 
-A의 A03은 연결 규칙을 열어 뒀고 [B의 BT03](b-memory-context.md)은 A가 `corrects`를 준다고 가정한다. [전달 초안](2026-12-19-interfaces.md)에 다음 판정 책임을 붙이는 안이다.
+[A의 A03](a-connection-observation.md)은 연결 규칙을 열어 뒀고 [B의 BT03](b-memory-context.md)은 A가 `corrects`를 준다고 가정한다. [전달 초안](2026-12-19-interfaces.md)에 다음 판정 책임을 붙이는 안이다.
 
 | Question | Evidence and decision | Decline |
 |---|---|---|

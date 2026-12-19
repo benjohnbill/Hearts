@@ -56,10 +56,10 @@ A–D are logical responsibilities. They need not be four services. Each receive
 
 | Area and research | Owns | Must not infer |
 |---|---|---|
-| A · connection and observation · review | Account grants, source reads, coverage, device signals, delivery and trace aggregation | A change signal is not the new value. Push acceptance is not exposure. |
+| [A · connection and observation](docs/research/a-connection-observation.md) · [review](docs/research/2026-12-19-a-draft.md) | Account grants, source reads, coverage, device signals, delivery and trace aggregation | A change signal is not the new value. Push acceptance is not exposure. |
 | [B · memory and context](docs/research/b-memory-context.md) · [review](docs/research/2026-12-19-b-draft.md) | Permitted evidence, identity links, time, conflicts, retrieval, dependency invalidation and deletion | A Claim is not an Observed state. A stored preference grants no authority. |
-| C · reasoning and intervention · review | Origin, priority, timing, Proposal revisions, Task delegation, questions, plans and user messages | A view, silence or interest is not an instruction. A plan is not Action approval. |
-| D · execution and recovery · review | Final checks, Action approval, execution, cost reservations, control transfer, recovery and Verification | A success response does not establish the result, Actor or number of effects. |
+| [C · reasoning and intervention](docs/research/c-reasoning-intervention.md) · [review](docs/research/2026-12-19-c-draft.md) | Origin, priority, timing, Proposal revisions, Task delegation, questions, plans and user messages | A view, silence or interest is not an instruction. A plan is not Action approval. |
+| [D · execution and recovery](docs/research/d-execution-recovery.md) · [review](docs/research/2026-12-19-d-draft.md) | Final checks, Action approval, execution, cost reservations, control transfer, recovery and Verification | A success response does not establish the result, Actor or number of effects. |
 
 ### Ten handoffs
 

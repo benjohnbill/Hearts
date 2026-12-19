@@ -22,4 +22,4 @@ Edit `docs/implementation/plan.src.html`. The html-plan runtime generates `plan.
 
 Commit and post only sanitized evidence: method, revision, counts, verdict and references. Keep raw logs, recordings, message and calendar content, account identifiers, credentials and other personal data in private storage outside the repository. Record each experiment in its Issue: the hypothesis and expected result before the run, then the result and verdict.
 
-Some links in the research documents are plain text. Those sources are team records that are not public. Publish a teammate's research only with the author's consent.
+Some references in the research documents are plain text. Those sources are the course research guides and personal notes, which stay in the team records and are not public.
