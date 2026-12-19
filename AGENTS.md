@@ -16,7 +16,7 @@ Hearts is a Proactive Personal Agent. This repository is public.
 
 ## Implementation plan files
 
-Edit `docs/implementation/plan.src.html`. The html-plan runtime generates `plan.html` and `dependencies.json` from that file. The runtime is under the Apache License 2.0 in `docs/implementation/htmlplan-LICENSE`.
+Edit `docs/implementation/plan.src.html`. Pack it with the html-plan runtime (`pack.mjs`) to produce `plan.html`. Then use the page's "Save graph · JSON" button to produce `dependencies.json`. The runtime is not in this repository. Its code inside `plan.html` is under the Apache License 2.0 in `docs/implementation/htmlplan-LICENSE`.
 
 ## Public data
 
