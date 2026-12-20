@@ -28,6 +28,19 @@ enum TextEdit {
         return app
     }
 
+    // AXTextArea is shared with plain text. Bind the selected document URL
+    // too; an unknown or unsaved format does not authorize a body read.
+    static func draft(scope: DraftScope, document: @escaping () -> String?,
+                      current: @escaping () -> DraftScope?,
+                      read: @escaping (DraftScope) -> NSAttributedString?) -> DraftObserver? {
+        guard current() == scope, let selected = document(), let url = URL(string: selected),
+              url.isFileURL, ["rtf", "rtfd"].contains(url.pathExtension.lowercased()) else { return nil }
+        return DraftObserver(current: {
+            guard current() == scope, document() == selected else { return nil }
+            return scope
+        }, read: read)
+    }
+
     static func select() -> (String, DraftObserver)? {
         guard let app = permitted() else { return nil }
         let process = AXUIElementCreateApplication(app.processIdentifier)
@@ -47,7 +60,8 @@ enum TextEdit {
                   attribute(window, kAXTitleAttribute) as? String == title else { return nil }
             return scope
         }
-        let observer = DraftObserver(current: current) { selected in
+        func document() -> String? { attribute(window, kAXDocumentAttribute) as? String }
+        let observer = draft(scope: scope, document: document, current: current) { selected in
             guard selected == scope,
                   let count = attribute(field, kAXNumberOfCharactersAttribute) as? Int, count >= 0 else { return nil }
             var range = CFRange(location: 0, length: count)
@@ -58,6 +72,7 @@ enum TextEdit {
                   let text = result as? NSAttributedString, text.length == count else { return nil }
             return text
         }
+        guard let observer else { return nil }
         return ("텍스트 편집기 · \(title) · 본문 · 현재 Mac 계정", observer)
     }
 }

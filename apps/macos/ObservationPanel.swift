@@ -19,7 +19,7 @@ final class ObservationPanel: NSPanel {
         isReleasedWhenClosed = false
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         let instructions = NSTextField(wrappingLabelWithString:
-            "텍스트 편집기에서 첨부가 필요한 문서 본문을 선택하세요. 선택한 본문의 서식에서 첨부 유무만 확인합니다. 직접 조작은 계속 사용자가 맡습니다.")
+            "텍스트 편집기에서 저장한 RTF 또는 RTFD 초안의 본문을 선택하세요. 이 Mac에서 첨부 유무만 확인합니다. 파일 추가와 제출은 직접 해 주세요.")
         startButton.target = self
         startButton.action = #selector(start)
         stopButton.target = self
@@ -40,7 +40,7 @@ final class ObservationPanel: NSPanel {
 
     @objc private func start() {
         guard let chosen = select() else {
-            status.stringValue = "관찰하지 않아요. 손쉬운 사용 권한과 선택한 텍스트 편집기 본문을 확인하세요."
+            status.stringValue = "관찰하지 않아요. 손쉬운 사용 권한과 선택한 RTF 또는 RTFD 문서를 확인하세요."
             return
         }
         selection = chosen
