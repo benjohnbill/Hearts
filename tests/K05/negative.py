@@ -5,6 +5,50 @@ from tests.K05.fixture import BudgetCase, run
 
 
 class Limits(BudgetCase):
+    def test_refresh_races_a_refused_claim_before_its_commit(self):
+        from dataclasses import replace
+        from time import monotonic
+
+        with self.project(), ThreadPoolExecutor(1) as workers:
+            plan, decision = self.change()
+            missed = self.cost.for_change(plan, decision, attempt_id='miss', bounded=True, simulated=True)
+            current, claim = self.assignment(missed)
+            check = self.call('funded', 1, purpose='verification')
+            self.reserve(check)
+            self.funds(7)  # Six uncommitted cents after the Verification hold.
+
+            def refresh_and_retry():
+                self.funds(20)
+                retry = replace(missed, attempt_id='retry')
+                try:
+                    with self.db.transaction(self.scope) as tx:
+                        self.assertTrue(self.cost.claim_change(tx, retry, *self.refs, claim=claim))
+                        self.cost.dispatch(tx, retry, *self.refs, approval=decision)
+                    return True
+                except self.cost.Denied:
+                    return False
+
+            with self.db.transaction(self.scope) as tx:
+                self.assertFalse(self.cost.claim_change(tx, missed, *self.refs, claim=claim))
+                self.assertEqual(tx.history(missed.task_id, missed.step_id)[-1], current)
+                future = workers.submit(refresh_and_retry)
+                deadline = monotonic() + 5
+                while not future.done() and monotonic() < deadline:
+                    blockers, = tx.connection.execute('SELECT pg_blocking_pids(%s)',
+                                                      (self.operator.info.backend_pid,)).fetchone()
+                    if tx.connection.info.backend_pid in blockers:
+                        break
+                else:
+                    self.fail('refresh did not wait for the refusing transaction')
+            self.assertFalse(future.result(timeout=5), 'same approval dispatched before veto')
+            with self.db.transaction(self.scope) as tx:
+                self.assertEqual(tx.history(missed.task_id, missed.step_id)[-1], current)
+                self.cost.dispatch(tx, check, *self.refs)
+            report = self.read()
+            self.assertEqual(report['model']['reserved_cents'], 1)
+            self.assertEqual(report['service']['reserved_cents'], 0)
+            self.assertEqual([step['step_id'] for step in report['affected_steps']], ['move'])
+
     def test_skipped_change_requires_fresh_consent_not_another_attempt(self):
         import os
         from datetime import timedelta
@@ -19,20 +63,22 @@ class Limits(BudgetCase):
 
             self.funds(6)
             missed = change('missed', decision)
-            with self.assertRaises(self.cost.Denied):
-                self.reserve(missed)
+            _, claim = self.assignment(missed)
             with self.db.transaction(self.scope) as tx:
-                self.cost.skip(tx, missed, *self.refs)
+                self.assertFalse(self.cost.claim_change(tx, missed, *self.refs, claim=claim))
             self.funds(20)
             for key, old in [('retry', decision), ('parallel', dict(decision, approval_id='also-old'))]:
-                with self.assertRaises(self.cost.Denied):
-                    self.reserve(change(key, old))
+                with self.assertRaises(self.cost.Denied), self.db.transaction(self.scope) as tx:
+                    self.cost.claim_change(tx, change(key, old), *self.refs, claim=claim)
             self.assertEqual(self.read()['service']['reserved_cents'], 0)
             later = (NOW + timedelta(seconds=1)).isoformat()
             os.environ['HEARTS_NOW'] = later
             fresh = dict(decision, approval_id='fresh', approved_at=later)
             call = change('new', fresh)
-            self.reserve(call)
+            with self.assertRaises(self.cost.Denied):
+                self.reserve(call)
+            with self.db.transaction(self.scope) as tx:
+                self.assertTrue(self.cost.claim_change(tx, call, *self.refs, claim=claim))
             with self.db.transaction(self.scope) as tx:
                 self.cost.dispatch(tx, call, *self.refs, approval=fresh)
 

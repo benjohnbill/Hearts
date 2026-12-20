@@ -73,6 +73,25 @@ class BudgetCase(TestCase):
             gates.bind(tx, 'work-42', 'move-42')
         return plan, decision
 
+    def assignment(self, call):
+        from tests.K03.examples import NOW, envelope
+
+        progress = dict(envelope('compare'), handoff='H07', task_id=call.task_id, step_id=call.step_id,
+                        operation_key=call.operation_key, state_revision=1, assignment_revision=1,
+                        state='waiting', checkpoint='due', control_holder=self.scope.agent_id,
+                        wait_reason='due', next_check=NOW.isoformat())
+        with self.db.transaction(self.scope) as tx:
+            tx.schedule(progress, handler='change')
+        current = self.db.claim(self.scope, handler='change', worker_id='one', lease=timedelta(minutes=1))
+        conditional = dict(progress, **current)
+        conditional.update(state_revision=3, state='running', checkpoint='reserved', wait_reason=None)
+
+        def claim(tx):
+            tx.advance(conditional, worker_id='one')
+            return True
+
+        return current, claim
+
     def reconcile(self, scope=None):
         from server.bootstrap import discover
         db = discover().database

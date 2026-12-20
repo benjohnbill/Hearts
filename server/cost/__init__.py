@@ -15,6 +15,10 @@ class Denied(PermissionError):
     """Abort the caller's claim transaction; no dispatch is authorized."""
 
 
+class _Unfunded(Denied):
+    """Budget refusal, distinct from a stale assignment or invalid authority."""
+
+
 @dataclass(frozen=True, kw_only=True)
 class Call:
     attempt_id: str
@@ -202,14 +206,13 @@ def _check(tx, call, refs):
         raise Denied('missing grant generation')
     instant = _lock(tx, refs)
     report, free = _report(tx, instant)
-    if (type(call.simulated) is not bool or report['funding'] != ('simulated' if call.simulated else 'verified')
-            or not _cents(call.maximum_cents) or call.bounded is not True
-            or not isinstance(call.use_by, datetime) or call.use_by.utcoffset() is None or instant >= call.use_by
+    if (type(call.simulated) is not bool or not isinstance(call.use_by, datetime)
+            or call.use_by.utcoffset() is None or instant >= call.use_by
             or call.pool not in ('model', 'service', 'shared')
             or call.purpose not in ('exploration', 'generation', 'verification', 'operation')
             or (call.purpose == 'generation' and call.pool != 'model')
             or (call.pool == 'shared' and call.purpose == 'exploration')):
-        raise Denied('unfunded or unbounded call')
+        raise Denied('invalid call')
     if call.approval_id is not None:
         if not call.approved_at or datetime.fromisoformat(call.approved_at) > instant:
             raise Denied('approval not current')
@@ -218,16 +221,45 @@ def _check(tx, call, refs):
             AND (approval_id = %s OR missed_at >= %s::timestamptz)
         """, (call.operation_key, call.approval_id, call.approved_at)).fetchone():
             raise Denied('missed change requires fresh approval')
-    if free < 0:
-        raise Denied('uncovered commitments')
+    if (report['funding'] != ('simulated' if call.simulated else 'verified')
+            or not _cents(call.maximum_cents) or call.bounded is not True or free < 0):
+        raise _Unfunded('unfunded or unbounded call')
     return instant.date(), report
 
 
+def claim_change(tx, call: Call, *refs, claim):
+    """C07: claim(tx) must conditionally update the operation and return True.
+
+    On False commit the outer transaction to record the missed change; no claim
+    or hold survives. On True recheck at dispatch. Never call a provider here.
+    """
+    if not call.approval_id:
+        raise Denied('missing change approval')
+    # Locks acquired inside a savepoint disappear on rollback. Pin both the
+    # account and project in the outer transaction before making the claim.
+    _lock(tx, refs)
+    try:
+        with tx.connection.transaction():
+            if claim(tx) is not True:
+                raise Denied('operation not claimed')
+            _reserve(tx, call, refs)
+    except _Unfunded:
+        _skip(tx, call, refs)
+        return False
+    return True
+
+
 def reserve(tx, call: Call, *refs):
-    """Claim in the same transaction. A successful return is NOT permission to send."""
+    """Non-change calls only. Approved changes must use claim_change."""
+    if call.approval_id is not None:
+        raise Denied('conditional change claim required')
+    _reserve(tx, call, refs)
+
+
+def _reserve(tx, call, refs):
     day, report = _check(tx, call, refs)
     if call.maximum_cents > report[call.pool]['remaining_cents']:
-        raise Denied('allowance exceeded')
+        raise _Unfunded('allowance exceeded')
     if not tx.connection.execute("""
         INSERT INTO prevention.cost_entry (attempt_id, day, pool, maximum, terms, dependencies)
         VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING
@@ -236,7 +268,13 @@ def reserve(tx, call: Call, *refs):
 
 
 def skip(tx, call: Call, *refs):
-    """After rolling back a refused claim, record the missed run, not a retry."""
+    """Record a skipped non-change run. Changes are recorded by claim_change."""
+    if call.approval_id is not None:
+        raise Denied('conditional change claim required')
+    _skip(tx, call, refs)
+
+
+def _skip(tx, call, refs):
     instant = _lock(tx, refs)
     day = instant.date()
     if call.approval_id is not None:

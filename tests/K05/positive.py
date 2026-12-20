@@ -100,9 +100,7 @@ class Allowance(BudgetCase):
             self.assertIsNone(self.read()['model']['next_eligible_at'])
 
     def test_claim_and_cost_commit_together_before_one_dispatch(self):
-        from datetime import timedelta
         from server import gates
-        from tests.K03.examples import NOW, envelope
 
         with self.project():
             plan, decision = self.change()
@@ -111,26 +109,16 @@ class Allowance(BudgetCase):
                 self.cost.for_change(plan, dict(decision, operation_revision=2), attempt_id='stale',
                                      bounded=True, simulated=True)
             step = call.task_id, call.step_id
-            progress = dict(envelope('compare'), handoff='H07', task_id=call.task_id, step_id=call.step_id,
-                            operation_key=call.operation_key, state_revision=1, assignment_revision=1,
-                            state='waiting', checkpoint='due', control_holder=self.scope.agent_id,
-                            wait_reason='due', next_check=NOW.isoformat())
-            with self.db.transaction(self.scope) as tx:
-                tx.schedule(progress, handler='change')
-            claim = self.db.claim(self.scope, handler='change', worker_id='one', lease=timedelta(minutes=1))
-            conditional = dict(progress, **claim)
-            conditional.update(state_revision=3, state='running', checkpoint='reserved', wait_reason=None)
+            current, claim = self.assignment(call)
             with self.assertRaises(PermissionError), self.db.transaction(self.scope) as tx:
-                tx.advance(conditional, worker_id='one')
-                self.cost.reserve(tx, call, *self.refs)
+                self.assertTrue(self.cost.claim_change(tx, call, *self.refs, claim=claim))
                 self.assertEqual(tx.history(*step)[-1]['operation_key'], call.operation_key)
                 gates.prevent(tx, self.refs[1])
                 self.cost.dispatch(tx, call, *self.refs, approval=decision)
             self.assertEqual(self.read()['service']['reserved_cents'], 0)
             with self.db.transaction(self.scope) as tx:
-                self.assertEqual(tx.history(*step)[-1], claim)
-                tx.advance(conditional, worker_id='one')
-                self.cost.reserve(tx, call, *self.refs)
+                self.assertEqual(tx.history(*step)[-1], current)
+                self.assertTrue(self.cost.claim_change(tx, call, *self.refs, claim=claim))
             with self.db.transaction(self.scope) as tx:
                 latest = tx.history(*step)[-1]
                 self.assertEqual((latest['operation_key'], latest['checkpoint']), ('move-42', 'reserved'))
