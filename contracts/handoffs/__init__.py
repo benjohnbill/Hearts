@@ -4,6 +4,7 @@ from datetime import datetime
 from functools import cache
 from graphlib import CycleError, TopologicalSorter
 from pathlib import Path
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from jsonschema import Draft202012Validator, FormatChecker, ValidationError
 from referencing import Registry, Resource
@@ -22,6 +23,20 @@ def _time(value):
     return not isinstance(value, str) or datetime.fromisoformat(value).tzinfo is not None
 
 
+@_FORMATS.checks('iana-time-zone', raises=(ValueError, ZoneInfoNotFoundError))
+def _zone(value):
+    return not isinstance(value, str) or bool(ZoneInfo(value))
+
+
+def _covers(allowed, values):
+    for field, value in values.items():
+        if field in allowed:
+            continue
+        if not isinstance(value, dict) or any(f'{field}.{key}' not in allowed for key in value):
+            return False
+    return True
+
+
 @cache
 def _validator(kind):
     if kind not in ('H01', 'H02', 'H02Reply', 'H05', 'H08', 'H09', 'H10', 'DesktopObservation', 'Delivery'):
@@ -36,8 +51,12 @@ def validate(kind: str, record: dict) -> None:
         values = record['values']
         if len(values) != len(record['fields_read']) or any(key not in values for key in record['fields_read']):
             raise ValidationError('values must match the fields actually read')
-        if any(key not in record['grant']['allowed_fields'] for key in values):
+        if not _covers(record['grant']['allowed_fields'], values):
             raise ValidationError('read exceeds declared scope')
+    if kind == 'H02Reply' and record['required_extensions']:
+        for group in ('claims', 'observed_states'):
+            if any(not _covers(record['grant']['allowed_fields'], item['values']) for item in record[group]):
+                raise ValidationError('evidence exceeds declared scope')
     if kind == 'H05':
         graph = {}
         for step in record['steps']:
@@ -81,17 +100,18 @@ def receive(kind: str, record: dict, *, session: str, authority: dict, now: date
         if any(name not in grant['allowed_fields'] for name in names):
             raise PermissionError('fields not permitted')
 
-    def read_fields(item, names):
+    def read_fields(item, values):
         source(item)
         key = item['owner_id'], item['account_id'], item['source_ref']
         permitted = authority.get('source_fields', {}).get(key)
-        if permitted is None or any(name not in permitted for name in names):
+        if permitted is None or not _covers(permitted, values) or not _covers(grant['allowed_fields'], values):
             raise PermissionError('source fields not permitted')
-        fields(names)
 
     match kind:
         case 'H01' | 'DesktopObservation':
-            read_fields(record, record['fields_read'])
+            values = ({'attachment_missing': record['desktop']['attachment_missing']}
+                      if kind == 'DesktopObservation' else record.get('values', {}))
+            read_fields(record, values)
             for item in record['correction_evidence']:
                 source(item)
             if record['consent_version'] != grant['consent_version']:
