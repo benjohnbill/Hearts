@@ -77,13 +77,20 @@ def run(name, endpoint):
             evidence.refresh(creds, newer)
             client.call(path, expected=409)
             client.call(submit, reply('accept'), expected=409)
+        task_id = None
         if name in ('approve', 'accept', 'edit'):
             fields = {'correction': {'end': start(18)}} if name == 'edit' else {}
             answer = reply(name, **fields)
-            assert client.call(submit, answer)['outcome'] == 'received'
-            assert client.call(submit, answer)['outcome'] == 'duplicate'
+            receipt = client.call(submit, answer)
+            assert receipt['outcome'] == 'received'
+            if name == 'accept' and 'accept' in registry.delegations:
+                task_id = receipt['task_id']
+                assert task_id
+            else:
+                assert 'task_id' not in receipt
+            assert client.call(submit, answer) == dict(receipt, outcome='duplicate')
             if name != 'edit':
-                repeated_decision(registry, client, path, actual, answer)
+                repeated_decision(registry, client, path, actual, answer, task_id)
             if name == 'edit':
                 updated = client.call(path)
                 assert updated['proposal_revision'] == 2 and updated['change']['after']['end'] == start(18)
@@ -148,7 +155,8 @@ def run(name, endpoint):
 
         exercise(name, registry, client, grants, current, path, actual, reply)
         with scoped(registry.database, creds, current.account_id, current.agent_id) as (tx, _):
-            assert not tx.connection.execute('SELECT 1 FROM step_state').fetchone()
+            tasks = tx.connection.execute('SELECT DISTINCT task_id FROM step_state').fetchall()
+            assert tasks == ([(task_id,)] if task_id else [])
             count, = tx.connection.execute('SELECT count(*) FROM prevention.proposal_response').fetchone()
             none = ('view', 'invalid', 'auth', 'older', 'expired', 'forgotten')
             expected = 2 if name == 'edit_later' else int(name not in none)

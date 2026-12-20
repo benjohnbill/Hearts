@@ -12,14 +12,16 @@ from tests.C02.scenarios import forget_mail
 from tests.K04.fixture import Client
 
 
-def repeated_decision(registry, client, path, card, answer):
+def repeated_decision(registry, client, path, card, answer, task_id):
     phone, value = sign_in(registry.database, card['owner_id'], now() + timedelta(hours=1))
     headers = [('X-Device-Session', value)]
     mirrored = dict(answer, device_session=phone)
     for identity in ('r1', 'another'):
         body = dict(mirrored, response_id=identity)
-        assert client.call(path + '/responses', body, headers=headers, origin=None) == {
-            'outcome': 'duplicate', 'response_id': identity}
+        expected = dict(outcome='duplicate', response_id=identity)
+        if task_id:
+            expected['task_id'] = task_id
+        assert client.call(path + '/responses', body, headers=headers, origin=None) == expected
     clock('11:01')
     client.call(path + '/responses', dict(body, responded_at=now().isoformat()),
                 headers=headers, origin=None, expected=409)

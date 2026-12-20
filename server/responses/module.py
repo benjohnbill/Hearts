@@ -56,6 +56,11 @@ def register(registry):
             else:
                 core.validate('H04', body)
                 result = respond(registry, tx, card, body, dependencies)
+                delegate = registry.delegations.get('accept')
+                if body['response'] == 'accept' and delegate:
+                    # Bind the Task before the response transaction can commit.
+                    result['task_id'] = delegate(tx, card, dependencies, result['outcome'])
+                    core.validate('Id', result['task_id'])
                 core.validate('Receipt', result)
             if datetime.fromisoformat(card['valid_until']) <= now():
                 raise Stale
