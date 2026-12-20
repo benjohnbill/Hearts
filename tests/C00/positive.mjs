@@ -7,6 +7,7 @@ await exercise(async (page, origin) => {
   await status.press('Enter');
   await page.getByText('결과 확인 중', {exact: true}).waitFor();
   await page.getByText('요청 전송', {exact: true}).waitFor();
+  assert.equal(await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone), 'Asia/Seoul');
   await page.getByText(/11:05/).waitFor();
   const simulation = page.getByText(/합성 예제.*실제.*아니/);
   await simulation.waitFor();
