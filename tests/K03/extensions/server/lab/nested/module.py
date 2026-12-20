@@ -11,20 +11,41 @@ from tests.K09.wire import Receiver, send
 def access(session, task_id, step_id):
     if session == 'mismatch':
         return SCOPE, dict(envelope('compare'), device_session=session, owner_id='other')
-    if session != 'web-1' or (task_id, step_id) != STEP:
+    if session not in ('web-1', 'rotated') or (task_id, step_id) != STEP:
         raise PermissionError
-    return SCOPE, envelope('compare')
+    resolved = SCOPE, dict(envelope('compare'), device_session=session)
+    if session == 'rotated':
+        # Commit the withdrawal after resolving the old envelope, before returning it.
+        with Database().transaction(SCOPE) as tx:
+            tx.connection.execute('UPDATE fixture_access SET active = false, withdraw = false WHERE withdraw')
+    return resolved
 
 
 def register(registry):
     def resolve(credential):
         if credential in ('authorized-fixture', 'fixture-header'):
             return 'web-1'
+        if credential in ('rotation-a', 'rotation-b'):
+            return 'rotated'
         if credential == 'fixture-mismatch':
             return 'mismatch'
         if credential == 'fixture-other':
             return 'other'
         raise PermissionError
+
+    def at_use(tx, device, task_id, step_id, record, *, credentials):
+        if tx.scope != SCOPE or (task_id, step_id) != STEP or record['device_session'] != device:
+            raise PermissionError
+        if device != 'rotated':
+            return device == 'web-1'
+        slots = {'rotation-a': 'header', 'rotation-b': 'cookie'}
+        required = {'grant', *(slots[value] for value in credentials)}
+        rows = tx.connection.execute('SELECT slot FROM fixture_access WHERE active FOR SHARE')
+        if not required.issubset(slot for slot, in rows):
+            return False
+        # The fixture's restrictive SELECT policy expires this permission at commit.
+        tx.connection.execute("SET LOCAL fixture.can_read = 'yes'")
+        return True
 
     def report(record):
         assert record['stage'] == 'execution' and record['cost'] is None
@@ -52,5 +73,6 @@ def register(registry):
 
     registry.policies['session'] = resolve
     registry.policies['progress'] = access
+    registry.policies['progress_at_use'] = at_use
     registry.delegations['recheck'] = complete
     registry.workers['recheck'] = Worker(lambda: [SCOPE], registry.delegations['recheck'], timedelta(minutes=1))
