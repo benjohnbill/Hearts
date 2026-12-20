@@ -48,13 +48,22 @@ def register(registry):
     def serve(request, key, body=None):
         creds = credentials(request)
         with scoped(registry, creds, key) as (tx, device):
-            card, dependencies = current(registry, tx, device, creds, key)
+            if body is not None:
+                core.validate('H04', body)
+            try:
+                card, dependencies = current(registry, tx, device, creds, key)
+            except Stale:
+                # After a fresh read, only an existing delegation can establish
+                # the same accepted revision. Never reopen the original card.
+                retry = registry.delegations.get('accepted')
+                if not retry or body is None or body['response'] != 'accept':
+                    raise
+                card, dependencies = retry(tx, device, creds, key, body['proposal_revision'])
             if body is None:
                 if blocked(tx) or previous(tx, card):
                     raise Stale
                 result = card
             else:
-                core.validate('H04', body)
                 result = respond(registry, tx, card, body, dependencies)
                 delegate = registry.delegations.get('accept')
                 if body['response'] == 'accept' and delegate:
