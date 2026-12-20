@@ -1,0 +1,25 @@
+services:
+  sandbox:
+    image: python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
+    pull_policy: never
+    network_mode: none
+    read_only: true
+    user: '65534:65534'
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    tmpfs: ['/tmp:size=64m,nosuid,nodev,noexec,mode=1777']
+    working_dir: /tmp
+    environment:
+      HOME: /tmp
+    init: true
+    pids_limit: 256
+    cpus: 1
+    mem_limit: 512m
+    memswap_limit: 512m
+    ulimits:
+      core: 0
+      nofile: 256
+    logging:
+      driver: none
+    # Even an abandoned run expires. No reattachment or pool of used guests.
+    command: [sleep, '90']

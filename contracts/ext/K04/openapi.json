@@ -1,0 +1,39 @@
+{
+  "openapi": "3.1.1",
+  "info": {
+    "title": "Hearts access",
+    "version": "1.0.0",
+    "description": "All presented credentials must agree. Use the configured same origin for browser POST. The sign-in branch alone needs no existing Hearts session. Other authorization flows bind the same session and a secure PKCE cookie."
+  },
+  "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
+  "security": [
+    {
+      "session": []
+    },
+    {
+      "webSession": []
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "session": {
+        "$ref": "../../core/openapi.json#/components/securitySchemes/session"
+      },
+      "webSession": {
+        "$ref": "../../core/openapi.json#/components/securitySchemes/webSession"
+      }
+    }
+  },
+  "paths": {
+    "/v1/access/start": {"post":{"summary":"Start Google sign-in or separate account consent; open returned URL, never pass it to an agent.","security":[{},{"session":[]},{"webSession":[]}],"requestBody":{"required":true,"content":{"application/json":{"schema":{"$ref":"schema.json#/$defs/Start"}}}},"responses":{"200":{"description":"Success","content":{"application/json":{"schema":{"$ref":"schema.json#/$defs/Challenge"}}}},"403":{"description":"Not permitted","content":{"application/json":{"schema":{"$ref":"schema.json#/$defs/Denied"}}}},"503":{"description":"Control storage unavailable","content":{"application/json":{"schema":{"$ref":"schema.json#/$defs/Unavailable"}}}}}}},
+    "/v1/access/complete": {"post":{"summary":"Exchange the browser-bound single-use callback. Only sign-in sets an opaque HttpOnly session.","security":[{},{"session":[]},{"webSession":[]}],"requestBody":{"required":true,"content":{"application/json":{"schema":{"$ref":"schema.json#/$defs/Complete"}}}},"responses":{"200":{"description":"Success","content":{"application/json":{"schema":{"$ref":"schema.json#/$defs/Completed"}}}},"403":{"description":"Not permitted","content":{"application/json":{"schema":{"$ref":"schema.json#/$defs/Denied"}}}},"503":{"description":"Control storage unavailable","content":{"application/json":{"schema":{"$ref":"schema.json#/$defs/Unavailable"}}}}}}},
+    "/v1/access/session": {"post":{"summary":"Revoke a device, rotate presented credentials, or issue a companion for the same device.","requestBody":{"required":true,"content":{"application/json":{"schema":{"$ref":"schema.json#/$defs/Session"}}}},"responses":{"200":{"description":"Success","content":{"application/json":{"schema":{"$ref":"schema.json#/$defs/SessionChange"}}}},"403":{"description":"Not permitted","content":{"application/json":{"schema":{"$ref":"schema.json#/$defs/Denied"}}}},"503":{"description":"Control storage unavailable","content":{"application/json":{"schema":{"$ref":"schema.json#/$defs/Unavailable"}}}}}}},
+    "/v1/access/grants": {"post":{"summary":"Grant one source and destination. For model consent disclose Global processing outside Korea and require off_korea.","requestBody":{"required":true,"content":{"application/json":{"schema":{"$ref":"schema.json#/$defs/GrantChoice"}}}},"responses":{"200":{"description":"Success","content":{"application/json":{"schema":{"$ref":"schema.json#/$defs/Entry"}}}},"403":{"description":"Not permitted","content":{"application/json":{"schema":{"$ref":"schema.json#/$defs/Denied"}}}},"503":{"description":"Control storage unavailable","content":{"application/json":{"schema":{"$ref":"schema.json#/$defs/Unavailable"}}}}}}},
+    "/v1/access/revoke": {"post":{"summary":"Revoke the named generation without changing other grants.","requestBody":{"required":true,"content":{"application/json":{"schema":{"$ref":"schema.json#/$defs/Scope"}}}},"responses":{"200":{"description":"Success","content":{"application/json":{"schema":{"$ref":"schema.json#/$defs/Revoked"}}}},"403":{"description":"Not permitted","content":{"application/json":{"schema":{"$ref":"schema.json#/$defs/Denied"}}}},"503":{"description":"Control storage unavailable","content":{"application/json":{"schema":{"$ref":"schema.json#/$defs/Unavailable"}}}}}}},
+    "/v1/access/disconnect": {"post":{"summary":"Confirm the previewed active generations across agents. Provider cancellation remains independent.","requestBody":{"required":true,"content":{"application/json":{"schema":{"$ref":"schema.json#/$defs/Disconnect"}}}},"responses":{"200":{"description":"Success","content":{"application/json":{"schema":{"$ref":"schema.json#/$defs/Disconnected"}}}},"403":{"description":"Not permitted","content":{"application/json":{"schema":{"$ref":"schema.json#/$defs/Denied"}}}},"503":{"description":"Control storage unavailable","content":{"application/json":{"schema":{"$ref":"schema.json#/$defs/Unavailable"}}}}}}},
+    "/v1/access/items": {"post":{"summary":"Supply one item explicitly for AWS processing, without a Connected account.","requestBody":{"required":true,"content":{"application/json":{"schema":{"$ref":"schema.json#/$defs/Supply"}}}},"responses":{"200":{"description":"Success","content":{"application/json":{"schema":{"$ref":"schema.json#/$defs/Entry"}}}},"403":{"description":"Not permitted","content":{"application/json":{"schema":{"$ref":"schema.json#/$defs/Denied"}}}},"503":{"description":"Control storage unavailable","content":{"application/json":{"schema":{"$ref":"schema.json#/$defs/Unavailable"}}}}}}},
+    "/v1/access/items/read": {"post":{"summary":"Read a single permitted supplied item with account_id null.","requestBody":{"required":true,"content":{"application/json":{"schema":{"$ref":"schema.json#/$defs/Scope"}}}},"responses":{"200":{"description":"Success","content":{"application/json":{"schema":{"$ref":"schema.json#/$defs/Item"}}}},"403":{"description":"Not permitted","content":{"application/json":{"schema":{"$ref":"schema.json#/$defs/Denied"}}}},"503":{"description":"Control storage unavailable","content":{"application/json":{"schema":{"$ref":"schema.json#/$defs/Unavailable"}}}}}}},
+    "/v1/access/settings": {"post":{"summary":"Save the time zone and quiet hours.","requestBody":{"required":true,"content":{"application/json":{"schema":{"$ref":"schema.json#/$defs/Preferences"}}}},"responses":{"200":{"description":"Success","content":{"application/json":{"schema":{"$ref":"schema.json#/$defs/Revision"}}}},"403":{"description":"Not permitted","content":{"application/json":{"schema":{"$ref":"schema.json#/$defs/Denied"}}}},"503":{"description":"Control storage unavailable","content":{"application/json":{"schema":{"$ref":"schema.json#/$defs/Unavailable"}}}}}},"get":{"summary":"Read current settings, devices and effective grants.","responses":{"200":{"description":"Success","content":{"application/json":{"schema":{"$ref":"schema.json#/$defs/Settings"}}}},"403":{"description":"Not permitted","content":{"application/json":{"schema":{"$ref":"schema.json#/$defs/Denied"}}}},"503":{"description":"Control storage unavailable","content":{"application/json":{"schema":{"$ref":"schema.json#/$defs/Unavailable"}}}}}}},
+    "/v1/access/history": {"get":{"summary":"Read authorized request outcomes, not content or credentials.","responses":{"200":{"description":"Success","content":{"application/json":{"schema":{"$ref":"schema.json#/$defs/History"}}}},"403":{"description":"Not permitted","content":{"application/json":{"schema":{"$ref":"schema.json#/$defs/Denied"}}}},"503":{"description":"Control storage unavailable","content":{"application/json":{"schema":{"$ref":"schema.json#/$defs/Unavailable"}}}}}}}
+  }
+}

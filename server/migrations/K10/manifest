@@ -1,0 +1,16 @@
+{
+    "depends_on": ["K03"],
+    "files": [
+        "001_prevention.sql",
+        "002_delivery.sql",
+        "003_private_bindings.sql",
+        "004_withdrawal.sql",
+        "005_transfer.sql",
+        "006_attempts.sql",
+        "007_consumers.sql",
+        "008_terminal.sql",
+        "009_delivery.sql",
+        "010_bindings.sql",
+        "011_suppression.sql"
+    ]
+}
