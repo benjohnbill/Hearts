@@ -32,6 +32,12 @@ def _validator(kind):
 
 def validate(kind: str, record: dict) -> None:
     _validator(kind).validate(record)
+    if kind == 'H01' and record['fields_read']:
+        values = record['values']
+        if len(values) != len(record['fields_read']) or any(key not in values for key in record['fields_read']):
+            raise ValidationError('values must match the fields actually read')
+        if any(key not in record['grant']['allowed_fields'] for key in values):
+            raise ValidationError('read exceeds declared scope')
     if kind == 'H05':
         graph = {}
         for step in record['steps']:
@@ -105,6 +111,13 @@ def receive(kind: str, record: dict, *, session: str, authority: dict, now: date
                 args = step['arguments']
                 fields(args['fields'] if step['action'] == 'calendar.read' else args)
         case 'H08':
+            if 'restricted_proof' in record:
+                # D attests only the result. A marker or success response is not proof.
+                identity = tuple(record[k] for k in ('task_id', 'step_id', 'operation_key',
+                                                     'attempt_id', 'state_revision'))
+                attested = authority.get('restricted_verdicts', {}).get(identity)
+                if not attested or any(record[k] != attested[k] for k in ('expected_result', 'verified_at', 'verdict')):
+                    raise PermissionError('unconfirmed restricted verdict')
             if 'observation' in record:
                 source(record['observation'])
                 fields(record['observation']['values'])
@@ -112,6 +125,15 @@ def receive(kind: str, record: dict, *, session: str, authority: dict, now: date
             if record['initiator_id'] != authority['requester_id']:
                 raise PermissionError('unauthenticated initiator')
             source(record['subject'])
+            # The envelope admits the notice, not a change to an arbitrary grant.
+            affected = authority.get('grant_changes', {}).get(record['grant_id'])
+            if (not affected or not core.same_terms('Source', affected['subject'], record['subject'])
+                    or record['destination'] != affected['destination']
+                    or record['consent_version'] != affected['consent_version']
+                    or record['change'] not in affected['changes']
+                    or any(scope not in affected['scope'] for scope in record['scope'])
+                    or any(key not in affected['evidence_ids'] for key in record['invalidated_evidence_ids'])):
+                raise PermissionError('unauthorized grant change')
         case 'Delivery':
             if session != authority['delivery_session']:
                 raise PermissionError('wrong device')

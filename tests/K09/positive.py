@@ -65,8 +65,9 @@ with Receiver() as api:
 
 # Compatible v1 additions survive the current wire contract. The original
 # K01 client can still fetch the decision and see the same approved operation.
-with ClientAPI(now, authority) as api:
-    api.publish(dict(delivery, contract_version='1.2.0', new_hint=True))
+with ClientAPI(now, authority) as api, Receiver(api.publish) as incoming:
+    send(incoming, 'Delivery', handoffs.encode('Delivery', dict(delivery, contract_version='1.2.0',
+                                                               new_hint=True)), 200, 'phone-1')
     api.publish(examples['H06'])
     api.publish(examples['complete'])
     status, current = get(api.url, '/v1/proposals/p42', session='phone-1')
@@ -78,11 +79,14 @@ with ClientAPI(now, authority) as api:
     assert status == 200 and read_v1(json.dumps(progress).encode()) == (
         result['task_id'], result['step_id'], result['state_revision'], 'succeeded')
     assert progress['attempt_id'] == result['attempt_id']
+    reject = dict(examples['H04'], response='reject_once')
+    assert get(api.url, '/v1/proposals/p42/responses', reject)[0] == 200
+    assert get(api.url, '/v1/proposals/p42', session='phone-1')[0] == 409
 
 with Receiver() as api:
     for name in routes:
         row = dict(accepted[name], contract_version='1.2.0')
-        if name != 'H10':  # Trace is closed to unclassified data.
+        if name not in ('H10', 'DesktopObservation'):  # Only allowlisted metadata here.
             row['optional_hint'] = True
         core.validate('Envelope', row)
         send(api, name, handoffs.encode(name, row), 200, row['device_session'])
@@ -93,5 +97,26 @@ del task_query['opportunity_id']
 with Receiver() as api:
     send(api, 'H02', handoffs.encode('H02', task_query), 200)
     assert api.accepted == ['H02']
+
+permitted = []
+with Receiver(permitted.append) as api:
+    send(api, 'H08', handoffs.encode('H08', accepted['restrictedResult']), 200)
+    verdict, = permitted
+    assert verdict['verdict'] == 'verified' and verdict['request_outcome'] == 'unknown'
+    assert 'receipt_ref' not in verdict and 'observation' not in verdict
+
+# Apply a completed occurrence read to the Evidence reply using only what
+# arrived at the B boundary. A source revision, not an announcement, supplies it.
+received = []
+with Receiver(received.append) as api:
+    send(api, 'H01', handoffs.encode('H01', accepted['H01']), 200)
+    read, = received
+    state = {key: read[key] for key in ('owner_id', 'account_id', 'source_ref', 'source_revision',
+                                        'read_id', 'observed_at', 'values')}
+    evidence = dict(reply, observed_states=[state], applied_read_ids=['m1', read['read_id']])
+    send(api, 'H02Reply', handoffs.encode('H02Reply', evidence), 200)
+    actual = received[1]['observed_states'][0]
+    assert actual['values'] == examples['H03']['change']['before']
+    assert actual['observed_at'] == '2027-01-11T11:01:00+09:00' and actual['read_id'] == 'e1'
 
 print('Synthetic handoffs received:', responses_checked[200], 'routes:', len(routes))

@@ -88,7 +88,8 @@ with Receiver() as api:
     desktop = accepted['DesktopObservation']
     event = accepted['H01']
     for kind, invalid in [
-        ('H01', dict(event, fields_read=['body'])),
+        ('H01', dict(event, fields_read=['body'], values={'body': 'marker'},
+                     grant=dict(event['grant'], allowed_fields=['body']))),
         ('H01', dict(event, consent_version=3)),
         ('H01', dict(event, correction_evidence=[foreign])),
         ('H02', dict(accepted['H02'], target=foreign)),
@@ -103,7 +104,8 @@ with Receiver() as api:
         ('H10', dict(trace, grant=event['grant'])),
         ('DesktopObservation', dict(desktop, desktop=dict(desktop['desktop'], input_id='switched'))),
         ('DesktopObservation', dict(desktop, desktop=dict(desktop['desktop'], window_id='another'))),
-        ('H01', dict(event, grant=desktop['grant'])),
+        ('H01', dict(event, grant=desktop['grant'], fields_read=['attachment_missing'],
+                     values={'attachment_missing': True})),
         ('Delivery', dict(accepted['Delivery'], device_session='web-1')),
     ]:
         send(api, kind, handoffs.encode(kind, invalid), 403)
@@ -137,5 +139,52 @@ with Receiver() as api:
 
 # Only an advertised handoff can be produced; a schema fragment is not one.
 must_block('EvidenceQuery', accepted['H02'])
+
+with Receiver() as api:
+    for key in ('DesktopObservation', 'macOS'):
+        row = accepted[key]
+        for invalid in (dict(row, content='marker'), dict(row, grant=dict(row['grant'], content='marker')),
+                        dict(row, correction_evidence=[dict(source, content='marker')])):
+            send(api, 'DesktopObservation', json.dumps(invalid).encode(), 422)
+            must_block('DesktopObservation', invalid)
+    assert not api.accepted
+
+notice = accepted['H09']
+with Receiver() as api:
+    for mismatch in (dict(grant_id='unrelated'), dict(destination='another'), dict(scope=['calendar.write']),
+                     dict(subject=dict(notice['subject'], source_ref='different')),
+                     dict(invalidated_evidence_ids=['unrelated']), dict(change='delete')):
+        send(api, 'H09', handoffs.encode('H09', dict(notice, **mismatch)), 403)
+    assert not api.accepted
+
+with Receiver() as api:
+    unbound = dict(accepted['Delivery'])
+    for field in ('proposal_id', 'proposal_revision', 'change'):
+        del unbound[field]
+    send(api, 'Delivery', json.dumps(unbound).encode(), 422, 'phone-1')
+    must_block('Delivery', unbound)
+    assert not api.accepted
+
+restricted = accepted['restrictedResult']
+with Receiver() as api:
+    send(api, 'H08', json.dumps(without_proof).encode(), 422)
+    for leaked in (dict(restricted, receipt_ref='marker'), dict(restricted, observation=result['observation']),
+                   dict(restricted, details='marker'),
+                   dict(restricted, unknown_reasons=dict(restricted['unknown_reasons'], receipt_ref='marker')),
+                   dict(restricted, actor_evidence={'actor_id': 'a', 'evidence_id': 'e', 'receipt_ref': 'marker'})):
+        send(api, 'H08', json.dumps(leaked).encode(), 422)
+        must_block('H08', leaked)
+    send(api, 'H08', handoffs.encode('H08', dict(restricted, attempt_id='other')), 403)
+    assert not api.accepted
+
+with Receiver() as api:
+    missing = {key: value for key, value in event.items() if key != 'values'}
+    for invalid in (missing, dict(event, values={'start': 'partial'}),
+                    dict(event, fields_read=['body'], values={'body': 'marker'}),
+                    dict(event, values={'start': 'first', 'end': 'last', 'body': 'marker'}),
+                    dict(event, kind='signal', fields_read=[], values={'start': 'marker'})):
+        send(api, 'H01', json.dumps(invalid).encode(), 422)
+        must_block('H01', invalid)
+    assert not api.accepted
 
 print('Synthetic denials: scope', responses_checked[403], 'contract', responses_checked[422])

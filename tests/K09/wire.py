@@ -27,6 +27,16 @@ authority.update(
               'DesktopObservation': ['desktop_observation'], 'Delivery': ['compare']},
     desktop={'window_id': 'selected', 'input_id': 'draft', 'account_id': 'demo-personal'},
     delivery_session='phone-1', destinations=['control'],
+    restricted_verdicts={('application', 'submit', 'submit-once', 'submission-1', 2): {
+        'expected_result': 'current_application_received', 'verified_at': '2027-01-11T11:02:00+09:00',
+        'verdict': 'verified',
+    }},
+    grant_changes={'source-read': {
+        'subject': {'source_ref': 'demo-calendar/cal-42', 'source_revision': 7,
+                    'owner_id': 'demo-user', 'account_id': 'demo-personal'},
+        'destination': 'control', 'scope': ['calendar.read'], 'changes': ['revoke'],
+        'evidence_ids': ['event-reference'], 'consent_version': 2,
+    }},
 )
 
 folder = Path('contracts/handoffs').resolve()
@@ -57,8 +67,9 @@ def schema_for(content):
 
 
 class Receiver(Loopback):
-    def __init__(self):
+    def __init__(self, consume=None):
         self.accepted = []
+        self.consume = consume
 
     def receive(self, method, path, session, body):
         kind = next((k for k, route in routes.items() if path == '/v1/' + route), None)
@@ -70,6 +81,8 @@ class Receiver(Loopback):
             return error(422, 'invalid_contract')
         except PermissionError:
             return error(403, 'not_permitted')
+        if self.consume is not None:
+            self.consume(body)
         self.accepted.append(kind)
         return 200, {'outcome': 'received'}
 

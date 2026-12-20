@@ -2,7 +2,18 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Hearts handoffs 1.1.0",
   "$defs": {
-    "H01": {"$ref": "#/$defs/Observation", "not": {"required": ["desktop"]}},
+    "H01": {
+      "$ref": "#/$defs/Observation",
+      "not": {"required": ["desktop"]},
+      "description": "Every field in a completed read has a value at observed_at. Keys must match fields_read exactly and be allowed under the current grant. A change signal has no read values.",
+      "properties": {
+        "observed_at": {"$ref": "../core/schema.json#/$defs/Time"},
+        "values": {"type": "object", "minProperties": 1}
+      },
+      "if": {"properties": {"fields_read": {"minItems": 1}}},
+      "then": {"required": ["observed_at", "values"]},
+      "else": {"not": {"required": ["values"]}}
+    },
     "ObservedState": {
       "allOf": [{"$ref": "../core/schema.json#/$defs/Source"}],
       "type": "object",
@@ -139,7 +150,7 @@
       },
       "description": "Producers and receivers must reject cycles, duplicate step IDs and dangling dependencies. Wait for unmet preconditions without blocking independent permitted steps."
     },
-    "H08": {
+    "Result": {
       "title": "Result",
       "allOf": [
         {"$ref": "../core/schema.json#/$defs/Envelope"},
@@ -165,7 +176,7 @@
           "then": {"properties": {"unknown_reasons": {"required": ["verdict"]}}},
           "else": {
             "properties": {"verified_at": {"$ref": "../core/schema.json#/$defs/Time"}},
-            "anyOf": [{"required": ["observation"]}, {"required": ["receipt_ref"]}]
+            "anyOf": [{"required": ["observation"]}, {"required": ["receipt_ref"]}, {"required": ["restricted_proof"]}]
           }
         }
       ],
@@ -225,6 +236,25 @@
         "remaining_steps": {"$ref": "../core/schema.json#/$defs/Ids"},
         "unknown_reasons": {"type": "object", "additionalProperties": {"$ref": "../core/schema.json#/$defs/Id"}}
       }
+    },
+    "H08": {
+      "description": "Only D sees a restricted receipt. Check the permitted verdict against D’s authenticated Verification for this exact attempt. No receipt or observation is disclosed.",
+      "if": {"required": ["restricted_proof"]},
+      "then": {
+        "$ref": "#/$defs/Result",
+        "unevaluatedProperties": false,
+        "properties": {
+          "restricted_proof": {"const": "destination_verified"},
+          "grant": {"$ref": "../core/schema.json#/$defs/Grant", "unevaluatedProperties": false},
+          "receipt_ref": false,
+          "observation": false,
+          "verdict": {"enum": ["verified", "unmet"]},
+          "unknown_reasons": {"propertyNames": {"enum": ["actor", "effect_count", "request_outcome"]}},
+          "actor_evidence": {"propertyNames": {"enum": ["actor_id", "evidence_id"]}},
+          "effect_count_evidence": {"propertyNames": {"enum": ["count", "evidence_id"]}}
+        }
+      },
+      "else": {"$ref": "#/$defs/Result"}
     },
     "H09": {
       "title": "Authority change",
@@ -320,9 +350,15 @@
           "additionalProperties": false
         },
         "fields_read": {"const": ["attachment_missing"]},
-        "coverage": {"const": "selected_window"}
+        "coverage": {"const": "selected_window"},
+        "grant": {"$ref": "../core/schema.json#/$defs/Grant", "unevaluatedProperties": false},
+        "correction_evidence": {
+          "type": "array",
+          "items": {"$ref": "../core/schema.json#/$defs/Source", "unevaluatedProperties": false}
+        }
       },
-      "description": "Only while the selected window, account and input remain permitted. Never upload device-only observations."
+      "description": "Only while the selected window, account and input remain permitted. Never upload device-only observations.",
+      "unevaluatedProperties": false
     },
     "Wake": {
       "type": "object",
@@ -339,7 +375,8 @@
         "wake": {"$ref": "#/$defs/Wake"},
         "decision": {"const": "notify_now"}
       },
-      "description": "Internal outbox record, not a push payload. Forward only wake and check the current decision and rights before display."
+      "description": "Internal outbox record, not a push payload. Forward only wake and check the current decision and rights before display.",
+      "allOf": [{"$ref": "../core/schema.json#/$defs/ProposalRef"}]
     },
     "Observation": {
       "title": "Observation",
