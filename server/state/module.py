@@ -18,21 +18,23 @@ def register(registry):
         # The policy resolves current access from the session, not from stored progress.
         policy = registry.policies.get('progress')
         try:
-            if cookie is not None:
-                # Resolve the opaque web credential; never echo it as a device identifier.
-                resolver = registry.policies.get('session')
-                if not cookie or resolver is None:
-                    raise PermissionError
-                device = resolver(cookie)
-                if session is not None and session != device:
-                    raise PermissionError
-                session = device
-            if not session or policy is None:
+            resolver = registry.policies.get('session')
+            if resolver is None or policy is None:
                 raise PermissionError
-            scope, envelope = policy(session, task_id, step_id)
+            device = None
+            for credential in (session, cookie):
+                if credential is None:
+                    continue
+                resolved = resolver(credential) if credential else None
+                if not resolved or resolved == credential or (device is not None and resolved != device):
+                    raise PermissionError
+                device = resolved
+            if device is None:
+                raise PermissionError
+            scope, envelope = policy(device, task_id, step_id)
             grant = envelope['grant']
             valid = datetime.fromisoformat(grant['valid_from']) <= now() < datetime.fromisoformat(grant['valid_until'])
-            if envelope['device_session'] != session or not valid:
+            if envelope['device_session'] != device or not valid:
                 raise PermissionError
             with registry.database.transaction(scope) as tx:
                 records = tx.progress(task_id, step_id, envelope, history=history)

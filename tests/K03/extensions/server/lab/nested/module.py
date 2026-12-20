@@ -17,10 +17,14 @@ def access(session, task_id, step_id):
 
 
 def register(registry):
-    def resolve(cookie):
-        if cookie != 'authorized-fixture':
-            raise PermissionError
-        return 'web-1'
+    def resolve(credential):
+        if credential in ('authorized-fixture', 'fixture-header'):
+            return 'web-1'
+        if credential == 'fixture-mismatch':
+            return 'mismatch'
+        if credential == 'fixture-other':
+            return 'other'
+        raise PermissionError
 
     def report(record):
         assert record['stage'] == 'execution' and record['cost'] is None

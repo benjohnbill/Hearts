@@ -7,10 +7,12 @@ def status(expected):
     url = 'http://127.0.0.1:8000'
     path = '/v1/tasks/%s/steps/%s' % STEP
     assert request(url, path, session='unknown') == (403, {'code': 'not_permitted'})
-    assert request(url, path, session='mismatch') == (403, {'code': 'not_permitted'})
-    code, current = request(url, path)
+    assert request(url, path, session='fixture-mismatch') == (403, {'code': 'not_permitted'})
+    assert request(url, path, session='web-1') == (403, {'code': 'not_permitted'})
+    code, current = request(url, path, session='fixture-header')
     assert code == 200 and current['state_revision'] == expected
-    code, history = request(url, path + '/history')
+    assert current['device_session'] == 'web-1' and 'fixture-header' not in str(current)
+    code, history = request(url, path + '/history', session='fixture-header')
     assert code == 200 and history[-1] == current
     assert [step['state_revision'] for step in history] == list(range(1, expected + 1))
     if expected == 4:

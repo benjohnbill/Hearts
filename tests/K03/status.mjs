@@ -18,6 +18,13 @@ await exercise(async (page, origin) => {
     assert.equal(response.status(), session === 'authorized-fixture' ? 200 : 403);
   }
   await page.getByText('needs-proof', {exact: true}).waitFor();
-  const conflict = await page.request.get(target, {headers: {'X-Device-Session': 'other'}});
-  assert.equal(conflict.status(), 403);
+  const both = await page.request.get(target, {headers: {'X-Device-Session': 'fixture-header'}});
+  assert.equal(both.status(), 200);
+  const body = await both.json();
+  assert.equal(body.device_session, 'web-1');
+  assert.doesNotMatch(JSON.stringify(body), /authorized-fixture|fixture-header/);
+  for (const credential of ['other', 'fixture-other', body.device_session]) {
+    const conflict = await page.request.get(target, {headers: {'X-Device-Session': credential}});
+    assert.equal(conflict.status(), 403);
+  }
 });
