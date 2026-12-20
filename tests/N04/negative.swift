@@ -82,6 +82,33 @@ struct Negative {
         let uncertain = DraftObserver(current: { selected }, read: { _ in NSAttributedString(string: "\u{fffc}") })
         uncertain.start()
         precondition(uncertain.attachmentMissing == nil)
+        _ = NSApplication.shared
+        let stalled = DispatchSemaphore(value: 0)
+        let resume = DispatchSemaphore(value: 0)
+        let returned = DispatchSemaphore(value: 0)
+        let slow = DraftObserver(current: { selected }, read: { _ in
+            guard !Thread.isMainThread else {
+                print("Stop stalled: body read on the main thread")
+                exit(1)
+            }
+            stalled.signal()
+            precondition(resume.wait(timeout: .now() + 3) == .success)
+            returned.signal()
+            return NSAttributedString(string: "Late content")
+        })
+        let panel = ObservationPanel(select: { ("Slow draft", slow) })
+        panel.startButton.performClick(nil)
+        let deadline = Date().addingTimeInterval(3)
+        while stalled.wait(timeout: .now()) != .success {
+            precondition(Date() < deadline)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        }
+        panel.stopButton.performClick(nil)
+        precondition(slow.scope == nil && !panel.stopButton.isEnabled)
+        resume.signal()
+        precondition(returned.wait(timeout: .now() + 3) == .success)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        precondition(slow.attachmentMissing == nil && panel.status.stringValue == "관찰 중지됨")
         FileHandle.standardOutput.write(try JSONEncoder().encode(observer.desktop))
     }
 }
