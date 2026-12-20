@@ -1,0 +1,24 @@
+{
+  "openapi": "3.1.1",
+  "info": {"title": "Hearts allowance", "version": "1.0.0"},
+  "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
+  "components": {"securitySchemes": {
+    "session": {"$ref": "../../core/openapi.json#/components/securitySchemes/session"},
+    "webSession": {"$ref": "../../core/openapi.json#/components/securitySchemes/webSession"}
+  }},
+  "security": [{"session": []}, {"webSession": []}],
+  "paths": {"/v1/cost": {"get": {
+    "operationId": "currentAllowance",
+    "description": "Personal daily totals across accounts, shared project total, and skipped steps visible under this grant. Remaining cents compete for one balance and cannot be added. No response authorizes use.",
+    "parameters": [
+      {"in": "query", "name": "agent_id", "required": true, "schema": {"$ref": "../../core/schema.json#/$defs/Id"}},
+      {"in": "query", "name": "grant_id", "required": true, "schema": {"$ref": "../../core/schema.json#/$defs/Id"}},
+      {"in": "query", "name": "account_id", "schema": {"$ref": "../../core/schema.json#/$defs/Id"}}
+    ],
+    "responses": {
+      "200": {"description": "Current view, never proof of payment", "content": {"application/json": {"schema": {"$ref": "schema.json"}}}},
+      "403": {"description": "Not permitted", "content": {"application/json": {"schema": {"$ref": "../../core/schema.json#/$defs/Error"}}}},
+      "422": {"description": "Missing required parameters"}
+    }
+  }}}
+}
