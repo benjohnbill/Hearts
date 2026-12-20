@@ -7,7 +7,7 @@ export async function exercise(test) {
   const origin = 'http://127.0.0.1:' + server.httpServer.address().port;
   const browser = await chromium.launch({channel: 'chrome', headless: true});
   try {
-    const page = await browser.newPage({viewport: {width: 1280, height: 800}, locale: 'ko-KR', timeZoneId: 'Asia/Seoul'});
+    const page = await browser.newPage({viewport: {width: 1280, height: 800}, locale: 'ko-KR', timezoneId: 'Asia/Seoul'});
     page.setDefaultTimeout(3000);
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));

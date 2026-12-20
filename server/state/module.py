@@ -16,10 +16,12 @@ def register(registry):
         policy = registry.policies.get('progress')
         try:
             resolver = registry.policies.get('session')
-            if resolver is None or policy is None:
+            at_use = registry.policies.get('progress_at_use')
+            if resolver is None or policy is None or at_use is None:
                 raise PermissionError
             device = None
-            for credential in session_credentials(headers.getlist('x-device-session'), headers.getlist('cookie')):
+            credentials = session_credentials(headers.getlist('x-device-session'), headers.getlist('cookie'))
+            for credential in credentials:
                 resolved = resolver(credential) if credential else None
                 if not resolved or resolved == credential or (device is not None and resolved != device):
                     raise PermissionError
@@ -27,11 +29,15 @@ def register(registry):
             if device is None:
                 raise PermissionError
             scope, envelope = policy(device, task_id, step_id)
-            grant = envelope['grant']
-            valid = datetime.fromisoformat(grant['valid_from']) <= now() < datetime.fromisoformat(grant['valid_until'])
-            if envelope['device_session'] != device or not valid:
+            if envelope['device_session'] != device:
                 raise PermissionError
             with registry.database.transaction(scope) as tx:
+                # The checker holds the credential and grant locks through the read.
+                if at_use(tx, device, task_id, step_id, envelope, credentials=credentials) is not True:
+                    raise PermissionError
+                grant = envelope['grant']
+                if not datetime.fromisoformat(grant['valid_from']) <= now() < datetime.fromisoformat(grant['valid_until']):
+                    raise PermissionError
                 records = tx.progress(task_id, step_id, envelope, history=history)
             if not records:
                 return JSONResponse({'code': 'not_found'}, status_code=404)
