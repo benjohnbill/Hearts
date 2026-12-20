@@ -5,6 +5,71 @@ from tests.K05.fixture import BudgetCase, run
 
 
 class Limits(BudgetCase):
+    def test_skipped_change_requires_fresh_consent_not_another_attempt(self):
+        import os
+        from datetime import timedelta
+        from unittest.mock import patch
+        from tests.K03.examples import NOW
+
+        with self.project(), patch.dict(os.environ):
+            plan, decision = self.change()
+
+            def change(attempt, consent):
+                return self.cost.for_change(plan, consent, attempt_id=attempt, bounded=True, simulated=True)
+
+            self.funds(6)
+            missed = change('missed', decision)
+            with self.assertRaises(self.cost.Denied):
+                self.reserve(missed)
+            with self.db.transaction(self.scope) as tx:
+                self.cost.skip(tx, missed, *self.refs)
+            self.funds(20)
+            for key, old in [('retry', decision), ('parallel', dict(decision, approval_id='also-old'))]:
+                with self.assertRaises(self.cost.Denied):
+                    self.reserve(change(key, old))
+            self.assertEqual(self.read()['service']['reserved_cents'], 0)
+            later = (NOW + timedelta(seconds=1)).isoformat()
+            os.environ['HEARTS_NOW'] = later
+            fresh = dict(decision, approval_id='fresh', approved_at=later)
+            call = change('new', fresh)
+            self.reserve(call)
+            with self.db.transaction(self.scope) as tx:
+                self.cost.dispatch(tx, call, *self.refs, approval=fresh)
+
+    def test_withdrawal_survives_restart_restore_and_stale_credit(self):
+        from psycopg import sql
+        from server.bootstrap import discover
+        from server.gates import restore
+        from tests.K03.examples import STEP, schedule
+
+        with self.project(2400):
+            call = self.call('check', 20, purpose='verification')
+            self.funds(20)
+            with self.db.transaction(self.scope) as tx:
+                self.cost.reserve(tx, call, *self.refs)
+                schedule(tx)
+            self.funds(None, owner_confirmed=False)
+            # Restore the empty public snapshot preceding the hold and withdrawal.
+            with restore(self.operator) as schema:
+                tables = self.operator.execute('SELECT tablename FROM pg_tables WHERE schemaname = %s',
+                                               (schema,)).fetchall()
+                self.operator.execute(sql.SQL('TRUNCATE ') + sql.SQL(', ').join(
+                    sql.Identifier(schema, name) for name, in tables))
+            restarted = discover()
+            restarted.database.dsn = self.db.dsn
+            self.assertFalse(self.funds(20, evidence_revision=2))
+            self.assertFalse(self.funds(20, evidence_revision=3))
+            with restarted.database.transaction(self.scope) as tx:
+                self.assertFalse(tx.history(*STEP))
+                report = restarted.cost.allowance(tx, *self.refs)
+                self.assertEqual(report['funding'], 'unknown')
+                self.assertEqual(report['model']['reserved_cents'], 20)
+            with self.assertRaises(self.cost.Denied), restarted.database.transaction(self.scope) as tx:
+                restarted.cost.dispatch(tx, call, *self.refs)
+            self.funds(20)
+            with restarted.database.transaction(self.scope) as tx:
+                restarted.cost.dispatch(tx, call, *self.refs)
+
     def test_recheck_full_commitment_and_unreconciled_credit_before_use(self):
         with self.project(2400):
             held = self.call('verification', 20, purpose='verification')
@@ -45,10 +110,24 @@ class Limits(BudgetCase):
                 self.cost.settle(tx, 'uncertain', 0, *self.refs)
             with self.db.transaction(self.scope) as tx:
                 prevent(tx, self.refs[1])
-            with self.assertRaises(PermissionError), self.reconcile() as tx:
-                self.cost.settle(tx, 'uncertain', 0, *self.refs)
+            with self.assertRaises(PermissionError):
+                self.read()
+            with self.reconcile() as tx:
+                self.cost.settle(tx, 'uncertain', None, *self.refs)
             self.assertEqual(self.read(other)['model']['reserved_cents'], 0)
             self.assertEqual(self.cost.summary(self.operator, user_days=1, completions=1)['reserved_cents'], 40)
+            with self.assertRaises(self.cost.Denied), self.reconcile() as tx:
+                self.cost.settle(tx, 'uncertain', 0, self.refs[0])
+            with self.reconcile() as tx:
+                self.cost.settle(tx, 'uncertain', 12, *self.refs)
+            with self.assertRaises(self.cost.Denied), self.reconcile() as tx:
+                self.cost.settle(tx, 'uncertain', 0, *self.refs)
+            report = self.cost.summary(self.operator, user_days=1, completions=1)
+            self.assertEqual((report['spent_cents']['model'], report['reserved_cents']), (12, 0))
+            with self.assertRaises(PermissionError):
+                self.read()
+            with self.assertRaises(PermissionError):
+                self.reserve(self.call('no-access', 1))
 
     def test_unknown_or_unsafe_credit_never_funds_a_call(self):
         from dataclasses import replace

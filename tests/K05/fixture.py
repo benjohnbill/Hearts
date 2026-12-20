@@ -34,6 +34,7 @@ class BudgetCase(TestCase):
                     from server.cost import initialize
                     initialize(operator, first_day=NOW.date(), owners=(SCOPE.owner_id, 'two', 'three', 'four'),
                                starting_cents=starting, simulated=True)
+                    self.revision = 0
                     self.funds(starting)
                     yield
             finally:
@@ -41,16 +42,36 @@ class BudgetCase(TestCase):
 
     def funds(self, available, *, deducted=0, **changes):
         from server.state import now
-        evidence = dict(available_cents=available, deducted_cents=deducted,
+        self.revision += 1
+        evidence = dict(evidence_revision=self.revision, available_cents=available, deducted_cents=deducted,
                         expires_at=now() + timedelta(days=31), owner_confirmed=True,
                         isolated=True, spillover_blocked=True, bedrock_eligible=True, services_eligible=True)
-        self.cost.refresh(self.operator, **(evidence | changes))
+        return self.cost.refresh(self.operator, **(evidence | changes))
 
     def call(self, key, maximum, pool='model', purpose='generation'):
         from server.state import now
         return self.cost.Call(attempt_id=key, task_id='task', step_id=key, operation_key=key,
                               operation_revision=1, maximum_cents=maximum, pool=pool, purpose=purpose,
                               use_by=now() + timedelta(minutes=10), bounded=True, simulated=True)
+
+    def change(self):
+        import json
+        from pathlib import Path
+        from contracts import handoffs
+        from server import gates
+        from tests.K03.examples import NOW
+        from tests.K09.wire import authority
+        from tests.K10.attempts import approval
+
+        plan = json.loads(Path('contracts/handoffs/accepted.json').read_text())['H05']
+        maximum = {'amount': 7, 'unit': 'USD-cent'}
+        plan['steps'][-1]['cost'] = maximum
+        plan = handoffs.receive('H05', plan, session='web-1', authority=authority, now=NOW)
+        with self.db.transaction(self.scope) as tx:
+            decision = approval(tx, 'work-42', 'move-42')
+            decision['change']['cost'] = maximum
+            gates.bind(tx, 'work-42', 'move-42')
+        return plan, decision
 
     def reconcile(self, scope=None):
         from server.bootstrap import discover

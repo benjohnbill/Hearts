@@ -100,37 +100,41 @@ class Allowance(BudgetCase):
             self.assertIsNone(self.read()['model']['next_eligible_at'])
 
     def test_claim_and_cost_commit_together_before_one_dispatch(self):
-        import json
-        from pathlib import Path
-        from contracts import handoffs
+        from datetime import timedelta
         from server import gates
-        from tests.K03.examples import NOW, STEP, schedule
-        from tests.K09.wire import authority
-        from tests.K10.attempts import approval
+        from tests.K03.examples import NOW, envelope
 
         with self.project():
-            plan = json.loads(Path('contracts/handoffs/accepted.json').read_text())['H05']
-            maximum = {'amount': 7, 'unit': 'USD-cent'}
-            plan['steps'][-1]['cost'] = maximum
-            plan = handoffs.receive('H05', plan, session='web-1', authority=authority, now=NOW)
-            with self.db.transaction(self.scope) as tx:
-                decision = approval(tx, 'work-42', 'move-42')
-                decision['change']['cost'] = maximum
-                gates.bind(tx, 'work-42', 'move-42')
+            plan, decision = self.change()
             call = self.cost.for_change(plan, decision, attempt_id='exact', bounded=True, simulated=True)
             with self.assertRaises(self.cost.Denied):
                 self.cost.for_change(plan, dict(decision, operation_revision=2), attempt_id='stale',
                                      bounded=True, simulated=True)
+            step = call.task_id, call.step_id
+            progress = dict(envelope('compare'), handoff='H07', task_id=call.task_id, step_id=call.step_id,
+                            operation_key=call.operation_key, state_revision=1, assignment_revision=1,
+                            state='waiting', checkpoint='due', control_holder=self.scope.agent_id,
+                            wait_reason='due', next_check=NOW.isoformat())
+            with self.db.transaction(self.scope) as tx:
+                tx.schedule(progress, handler='change')
+            claim = self.db.claim(self.scope, handler='change', worker_id='one', lease=timedelta(minutes=1))
+            conditional = dict(progress, **claim)
+            conditional.update(state_revision=3, state='running', checkpoint='reserved', wait_reason=None)
             with self.assertRaises(PermissionError), self.db.transaction(self.scope) as tx:
-                schedule(tx)
+                tx.advance(conditional, worker_id='one')
                 self.cost.reserve(tx, call, *self.refs)
+                self.assertEqual(tx.history(*step)[-1]['operation_key'], call.operation_key)
                 gates.prevent(tx, self.refs[1])
                 self.cost.dispatch(tx, call, *self.refs, approval=decision)
             self.assertEqual(self.read()['service']['reserved_cents'], 0)
             with self.db.transaction(self.scope) as tx:
-                self.assertFalse(tx.history(*STEP))
-                schedule(tx)
+                self.assertEqual(tx.history(*step)[-1], claim)
+                tx.advance(conditional, worker_id='one')
                 self.cost.reserve(tx, call, *self.refs)
+            with self.db.transaction(self.scope) as tx:
+                latest = tx.history(*step)[-1]
+                self.assertEqual((latest['operation_key'], latest['checkpoint']), ('move-42', 'reserved'))
+                self.assertEqual(self.cost.allowance(tx, *self.refs)['service']['reserved_cents'], 7)
             with self.assertRaises(self.cost.Denied), self.db.transaction(self.scope) as tx:
                 changed = dict(decision, change=dict(decision['change'], cost={'amount': 8, 'unit': 'USD-cent'}))
                 self.cost.dispatch(tx, call, *self.refs, approval=changed)

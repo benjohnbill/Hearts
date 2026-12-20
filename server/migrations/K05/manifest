@@ -1,4 +1,4 @@
 {
     "depends_on": ["K10"],
-    "files": ["001_credit.sql"]
+    "files": ["001_credit.sql", "002_funding_order.sql", "003_missed_change.sql"]
 }

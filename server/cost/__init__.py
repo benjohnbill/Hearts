@@ -29,6 +29,7 @@ class Call:
     bounded: bool
     simulated: bool
     approval_id: str | None = None
+    approved_at: str | None = None
 
 
 def _approved_cents(cost):
@@ -54,7 +55,8 @@ def for_change(plan, approval, *, attempt_id, bounded, simulated):
                 maximum_cents=_approved_cents(step['cost']), pool='service', purpose='operation',
                 use_by=min(datetime.fromisoformat(approval['approved_at']) + timedelta(minutes=10),
                            datetime.fromisoformat(approval['expires_at']), datetime.fromisoformat(approval['grant']['valid_until'])),
-                bounded=bounded, simulated=simulated, approval_id=approval['approval_id'])
+                bounded=bounded, simulated=simulated, approval_id=approval['approval_id'],
+                approved_at=approval['approved_at'])
 
 
 def _terms(call):
@@ -83,13 +85,17 @@ def _project_lock(connection):
     connection.execute("SELECT pg_advisory_xact_lock(hashtextextended('hearts.credit', 2))")
 
 
-def refresh(connection, *, available_cents, deducted_cents, expires_at, owner_confirmed,
+def refresh(connection, *, evidence_revision, available_cents, deducted_cents, expires_at, owner_confirmed,
             isolated, spillover_blocked, bedrock_eligible, services_eligible):
     """Operator attestation: AWS balance net of exactly deducted_cents of settled usage.
 
+    The operator assigns a strictly increasing revision at observation, not delivery,
+    including withdrawals. A stale or duplicate observation cannot change the ledger.
     Only include eligible credits, never cash. Use the earliest evidence or credit
     expiry. If pending charges cannot be reconciled, withdraw confirmation.
     """
+    if not _cents(evidence_revision) or evidence_revision == 0:
+        raise ValueError('invalid evidence revision')
     with connection.transaction():
         _project_lock(connection)
         confirmed = all(flag is True for flag in (owner_confirmed, isolated, spillover_blocked,
@@ -99,9 +105,10 @@ def refresh(connection, *, available_cents, deducted_cents, expires_at, owner_co
                 and deducted_cents <= settled and isinstance(expires_at, datetime)
                 and expires_at.utcoffset() is not None and expires_at > now()):
             available_cents = deducted_cents = expires_at = None
-        connection.execute("""
-            UPDATE prevention.credit SET available = %s, deducted = %s, expires_at = %s
-        """, (available_cents, deducted_cents, expires_at))
+        return connection.execute("""
+            UPDATE prevention.credit SET available = %s, deducted = %s, expires_at = %s, evidence_revision = %s
+            WHERE evidence_revision < %s
+        """, (available_cents, deducted_cents, expires_at, evidence_revision, evidence_revision)).rowcount == 1
 
 
 def summary(connection, *, user_days, completions):
@@ -203,6 +210,14 @@ def _check(tx, call, refs):
             or (call.purpose == 'generation' and call.pool != 'model')
             or (call.pool == 'shared' and call.purpose == 'exploration')):
         raise Denied('unfunded or unbounded call')
+    if call.approval_id is not None:
+        if not call.approved_at or datetime.fromisoformat(call.approved_at) > instant:
+            raise Denied('approval not current')
+        if tx.connection.execute("""
+            SELECT 1 FROM prevention.missed_change WHERE operation_key = %s
+            AND (approval_id = %s OR missed_at >= %s::timestamptz)
+        """, (call.operation_key, call.approval_id, call.approved_at)).fetchone():
+            raise Denied('missed change requires fresh approval')
     if free < 0:
         raise Denied('uncovered commitments')
     return instant.date(), report
@@ -222,7 +237,13 @@ def reserve(tx, call: Call, *refs):
 
 def skip(tx, call: Call, *refs):
     """After rolling back a refused claim, record the missed run, not a retry."""
-    day = _lock(tx, refs).date()
+    instant = _lock(tx, refs)
+    day = instant.date()
+    if call.approval_id is not None:
+        tx.connection.execute("""
+            INSERT INTO prevention.missed_change (operation_key, approval_id, missed_at)
+            VALUES (%s, %s, %s) ON CONFLICT DO NOTHING
+        """, (call.operation_key, call.approval_id, instant))
     terms = dict(task_id=call.task_id, step_id=call.step_id, purpose=call.purpose, pool=call.pool)
     if not tx.connection.execute("""
         INSERT INTO prevention.cost_entry (attempt_id, day, pool, maximum, terms, dependencies, skipped)
@@ -236,7 +257,7 @@ def dispatch(tx, call: Call, *refs, approval=None):
     day, _ = _check(tx, call, refs)
     if approval is not None:
         core.validate('H06', approval)
-        if (any(approval[k] != getattr(call, k) for k in ('approval_id', 'task_id', 'step_id',
+        if (any(approval[k] != getattr(call, k) for k in ('approval_id', 'approved_at', 'task_id', 'step_id',
                                                           'operation_key', 'operation_revision'))
                 or _approved_cents(approval['change']['cost']) != call.maximum_cents
                 or Ref('session', approval['device_session']) not in refs):
@@ -254,7 +275,12 @@ def dispatch(tx, call: Call, *refs, approval=None):
 
 
 def settle(tx, attempt_id, confirmed_cents, *refs):
-    _lock(tx, refs)
+    """Apply independent billing proof as hearts_reconciler, never reopen source access.
+
+    The original generation references identify the charge; they are not used
+    for a read or dispatch. Keep both account and funding locks through commit.
+    """
+    _lock(tx, ())
     if confirmed_cents is None:
         return
     if not _cents(confirmed_cents) or not tx.connection.execute("""
