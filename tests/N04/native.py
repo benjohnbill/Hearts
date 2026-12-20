@@ -3,6 +3,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from urllib.parse import quote
 from urllib.request import urlopen
 
 
@@ -12,7 +13,7 @@ def github(path):
 
 
 def run(case):
-    if sys.platform != 'darwin':
+    if sys.platform == 'linux':
         # K00 runs on pinned Linux tools. Require independent macOS evidence;
         # the local contract replay alone is never a native pass.
         inputs = ['.github/workflows/macos.yml', 'apps/macos', 'tests/N04', 'tests/K01',
@@ -20,12 +21,16 @@ def run(case):
         if subprocess.check_output(['git', 'status', '--porcelain', '--', *inputs]):
             sys.exit('Uncommitted native inputs have no macOS evidence')
         revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
-        runs = github(f'runs?event=push&branch=work%2FN04&head_sha={revision}')
+        branch = subprocess.check_output(['git', 'branch', '--show-current'], text=True).strip()
+        if branch not in ('work/N04', 'integrate/k-01'):
+            sys.exit('No trusted macOS workflow for this branch')
+        runs = github(f'runs?event=push&branch={quote(branch, safe="")}&head_sha={revision}')
         match = next((r for r in runs['workflow_runs'] if r['path'] == '.github/workflows/macos.yml'
-                      and r['head_sha'] == revision and r['head_branch'] == 'work/N04'
+                      and r['head_sha'] == revision and r['head_branch'] == branch
+                      and r['head_repository']['full_name'] == 'benjohnbill/Hearts'
                       and r['event'] == 'push'), None)
         if not match or match['conclusion'] != 'success':
-            sys.exit(f'No successful work/N04 macOS run for {revision}')
+            sys.exit(f'No successful {branch} macOS run for {revision}')
         jobs = github(f"runs/{match['id']}/jobs")
         native = next(job for job in jobs['jobs'] if job['name'] == 'native' and 'macos-15' in job['labels'])
         assert native['head_sha'] == revision and native['conclusion'] == 'success'
@@ -34,6 +39,8 @@ def run(case):
         print('Native evidence:', match['html_url'], revision, case)
         return None
 
+    if sys.platform != 'darwin':
+        sys.exit('Expected the macOS runner or Linux K00 verifier')
     output = Path(os.environ['HEARTS_FIXTURE']) / case
     sources = [p for p in Path('apps/macos').glob('*.swift') if p.name != 'main.swift']
     subprocess.run(['swiftc', '-parse-as-library', *sources, f'tests/N04/{case}.swift', '-o', output], check=True)

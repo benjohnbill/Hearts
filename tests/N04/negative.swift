@@ -4,6 +4,25 @@ import AppKit
 struct Negative {
     @MainActor static func main() throws {
         let selected = DraftScope(window: "selected", account: "demo-personal", input: "draft")
+        var document: String?
+        var accesses = 0
+        func selectDraft() -> DraftObserver? {
+            TextEdit.draft(scope: selected, document: { document }, current: { selected }) { _ in
+                accesses += 1
+                return NSAttributedString(string: "Synthetic deadline draft")
+            }
+        }
+        for unsupported in [nil, "file:///synthetic/plain.txt", "https://example.invalid/draft.rtf"] {
+            document = unsupported
+            precondition(selectDraft() == nil && accesses == 0)
+        }
+        document = "file:///synthetic/draft.rtfd"
+        let converted = selectDraft()!
+        converted.start()
+        precondition(converted.attachmentMissing == true && accesses == 1)
+        document = "file:///synthetic/draft.txt"
+        converted.refresh()
+        precondition(converted.scope == nil && converted.attachmentMissing == nil && accesses == 1)
         let changed: [DraftScope?] = [
             DraftScope(window: "other", account: selected.account, input: selected.input),
             DraftScope(window: selected.window, account: "other", input: selected.input),

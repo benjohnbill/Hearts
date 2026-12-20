@@ -1,4 +1,5 @@
 import json
+import sys
 from pathlib import Path
 
 from native import run
@@ -9,8 +10,9 @@ from checks import authority, examples, now, request
 
 example = json.loads(Path('contracts/handoffs/accepted.json').read_text())['macOS']
 desktop = run('positive')
-if desktop is not None:
-    assert desktop == example['desktop']
+if sys.platform == 'darwin':
+    if desktop != example['desktop']:
+        sys.exit('Missing or incorrect native macOS observation')
     example['desktop'] = desktop
 with Receiver() as api:
     send(api, 'DesktopObservation', handoffs.encode('DesktopObservation', example), 200)

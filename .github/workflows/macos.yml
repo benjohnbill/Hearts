@@ -1,7 +1,7 @@
 name: N04 macOS
 on:
   push:
-    branches: [work/N04]
+    branches: [work/N04, integrate/k-01]
 permissions:
   contents: read
 jobs:
