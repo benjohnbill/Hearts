@@ -15,14 +15,20 @@ def run(case):
     if sys.platform != 'darwin':
         # K00 runs on pinned Linux tools. Require independent macOS evidence;
         # the local contract replay alone is never a native pass.
+        inputs = ['.github/workflows/macos.yml', 'apps/macos', 'tests/N04', 'tests/K01',
+                  'tests/K09', 'tests/receiver', 'contracts/core', 'contracts/handoffs']
+        if subprocess.check_output(['git', 'status', '--porcelain', '--', *inputs]):
+            sys.exit('Uncommitted native inputs have no macOS evidence')
         revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
         runs = github(f'runs?event=push&branch=work%2FN04&head_sha={revision}')
-        match = next(r for r in runs['workflow_runs'] if r['path'] == '.github/workflows/macos.yml'
-                     and r['head_sha'] == revision and r['head_branch'] == 'work/N04')
-        assert match['conclusion'] == 'success'
+        match = next((r for r in runs['workflow_runs'] if r['path'] == '.github/workflows/macos.yml'
+                      and r['head_sha'] == revision and r['head_branch'] == 'work/N04'
+                      and r['event'] == 'push'), None)
+        if not match or match['conclusion'] != 'success':
+            sys.exit(f'No successful work/N04 macOS run for {revision}')
         jobs = github(f"runs/{match['id']}/jobs")
         native = next(job for job in jobs['jobs'] if job['name'] == 'native' and 'macos-15' in job['labels'])
-        assert native['conclusion'] == 'success'
+        assert native['head_sha'] == revision and native['conclusion'] == 'success'
         passed = {s['name'] for s in native['steps'] if s['conclusion'] == 'success'}
         assert {'Build macOS helper', f'{case.title()} native case'} <= passed
         print('Native evidence:', match['html_url'], revision, case)

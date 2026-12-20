@@ -47,6 +47,19 @@ struct Negative {
         interrupted.start()
         precondition(interrupted.attachmentMissing == nil && interrupted.desktop == nil)
 
+        var permission = true
+        let late = DraftObserver(destination: .control, current: { permission ? selected : nil },
+                                 read: { _ in NSAttributedString(string: "Deadline") })
+        late.start()
+        precondition(late.desktop != nil)
+        permission = false
+        precondition(late.desktop == nil)
+        permission = true
+        guard late.scope == nil, late.attachmentMissing == nil, late.desktop == nil else {
+            print("A withdrawn observation became available again")
+            exit(1)
+        }
+
         let uncertain = DraftObserver(current: { selected }, read: { _ in NSAttributedString(string: "\u{fffc}") })
         uncertain.start()
         precondition(uncertain.attachmentMissing == nil)

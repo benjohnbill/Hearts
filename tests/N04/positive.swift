@@ -1,4 +1,5 @@
 import AppKit
+import ApplicationServices
 
 @main
 struct Positive {
@@ -21,6 +22,11 @@ struct Positive {
         observer.refresh()
         precondition(observer.attachmentMissing == false && observer.scope == selected)
         precondition(reads == [selected, selected])
+        let axAttachment = NSAttributedString.Key(kAXAttachmentTextAttribute.takeUnretainedValue() as String)
+        let attached = NSAttributedString(string: "\u{fffc}", attributes: [axAttachment: AXUIElementCreateApplication(getpid())])
+        let richText = DraftObserver(current: { selected }, read: { _ in attached })
+        richText.start()
+        precondition(richText.attachmentMissing == false)
         let local = DraftObserver(current: { selected }, read: { _ in view.textStorage })
         let panel = ObservationPanel(select: { ("Draft A", local) })
         view.string = "Synthetic deadline notice"
