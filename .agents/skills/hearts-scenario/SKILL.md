@@ -29,9 +29,17 @@ Use these sections for a new parent. On an existing one, preserve equivalent sec
 ## Map every outcome to work
 
 - **Reuse:** reference a completed capability by `ID #number` and say how to verify it in this replay. Reference shared work that has another parent. Do not move or clone it. Keep existing child links unless the user approves a specific change.
-- **Implement:** link an existing unparented Issue as a native child if this scenario owns its delivery. Distinguish parentage from a real `blocked by` dependency. Trace blockers to the first available work. Never imply all children can start at once.
+- **Implement:** propose each unfinished, unparented prerequisite as a native child, including indirect prerequisites. Keep children under other parents there and reference them in the role table. Parentage does not create a `blocked by` dependency.
 - **Extend:** isolate only the missing behavior. Link the original Issue. Give each new child one observable outcome, inputs, normal and failure criteria, evidence, dependencies and scope. Propose an unused stream ID after checking the plan and live IDs. Flag unplanned work for triage and unresolved choices as `needs-info`. Do not change the plan or product policy here.
 - **Name:** use `<ID> · <verb and observable outcome>` for implementation Issues. Preserve the ID, the scope of shared features and references in code, tests, migrations and branches. Never rename a directory to mirror the Issue tree. Keep accurate titles on repeat runs.
+
+## Check every prerequisite before assigning roles
+
+Start from every existing and proposed child. Recursively follow all GitHub `blocked by` links, plan `baseRequires` and applicable `requiresWhen` branches, even through closed or merged Issues. Include proposed dependencies not yet on GitHub. Check pagination. Visit each Issue once, retain every incoming dependency and flag cycles, unknown conditions, missing matches or conflicting evidence. Do not claim complete coverage with unresolved gaps.
+
+Check implementation and verification evidence on the target revision, not just the Issue state or presence of tests. Separate reusable work from unfinished work and unverified work. Put each remaining prerequisite in one role with its start condition and downstream handoff. Show shared blockers across roles without assigning them twice. Group by responsibility, not by execution order. State the actual dependency chain separately.
+
+Before and after applying changes, reconcile this list against the native children and explicit cross-parent references. Report any uncovered prerequisite. For example, if D04 needs C09 and C09 needs C08, include both unfinished Issues, not just C09. Do not add C07 as new work if verified on the target revision.
 
 ## Preview, apply, verify
 
