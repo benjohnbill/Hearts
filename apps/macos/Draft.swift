@@ -37,8 +37,17 @@ final class DraftObserver {
         refresh()
     }
 
+    func stop() {
+        scope = nil
+        attachmentMissing = nil
+    }
+
     func refresh() {
-        guard let scope, let draft = read(scope) else { return }
+        guard let scope, current() == scope, let draft = read(scope),
+              self.scope == scope, current() == scope else {
+            stop()
+            return
+        }
         var missing = true
         draft.enumerateAttribute(.attachment, in: NSRange(location: 0, length: draft.length)) { value, _, stop in
             if value != nil {
