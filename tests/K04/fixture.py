@@ -164,6 +164,11 @@ class Client:
                            agent_id=grant['agent_id'], grant_id=grant['grant_id'])
         return self.call('/v1/access/complete', self.provider.code(start, subject), expected=expected)
 
+    def aws(self, grant, fields, **kwargs):
+        return self.call('/v1/access/grants', dict(route(grant), operation='aws', recipient='hearts',
+                         purpose=grant['grant']['purpose'], fields=fields, channel='internal',
+                         valid_until='2027-01-11T10:30:00+09:00', **kwargs))
+
     def revoke(self, grant, expected=200):
         return self.call('/v1/access/revoke', route(grant), expected=expected)
 

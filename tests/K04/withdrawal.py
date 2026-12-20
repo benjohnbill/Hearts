@@ -58,6 +58,46 @@ def withdrawal_order():
             assert current == client.identity['device_session'] and tx.scope == origin
 
 
+def read_admission():
+    with fixture() as (registry, client):
+        owner = client.login('admissions')['owner_id']
+        policies = registry.policies
+        values = (client.credential,)
+        mail, calendar = client.connect()['grants']
+        rights = {(owner, mail['account_id'], 'mail-2'): ['headers.subject']}
+        read = dict(route(mail), operation='headers', purpose='compare', channel='oauth', data_type='mail',
+                    destination='google', recipient='career', source_ref='mail-2',
+                    fields=['headers.subject'], resource_fields=rights)
+        history = '/v1/access/history'
+        with TestCase().assertRaises(PermissionError):
+            policies['account_request'](values, **read, send=client.provider.read)
+        read['aws_grant_id'] = client.aws(mail, ['headers.subject'])['grant_id']
+        pending = policies['prepare_account_request'](values, **read)
+        assert client.call(history)[-1]['outcome'] == 'pending'
+        assert not client.provider.arrivals
+        client.revoke(mail)
+        with TestCase().assertRaises(PermissionError):
+            policies['account_request'](values, **read, pending=pending, send=client.provider.read)
+        assert not client.provider.arrivals
+        assert client.call(history)[-1]['outcome'] == 'blocked'
+        allowed = dict(read, **route(calendar), data_type='calendar', operation='calendar', source_ref='cal-42',
+                       fields=['start'], resource_fields={(owner, calendar['account_id'], 'cal-42'): ['start']})
+        cloud = client.aws(calendar, ['start'])
+        allowed['aws_grant_id'] = cloud['grant_id']
+        stale = policies['prepare_account_request'](values, **allowed)
+        client.revoke(cloud)
+        with TestCase().assertRaises(PermissionError):
+            policies['account_request'](values, **allowed, pending=stale, send=client.provider.read)
+        assert not client.provider.arrivals
+        allowed['aws_grant_id'] = client.aws(calendar, ['start'])['grant_id']
+        ready = policies['prepare_account_request'](values, **allowed)
+        assert policies['account_request'](values, **allowed, pending=ready,
+                                          send=client.provider.read) == {'marker': 'personal'}
+        with TestCase().assertRaises(PermissionError):
+            policies['account_request'](values, **allowed, pending=ready, send=client.provider.read)
+        assert len(client.provider.arrivals) == 1
+
+
 def late_response_and_disconnect():
     with fixture() as (registry, client):
         owner = client.login('disconnect')['owner_id']
@@ -75,8 +115,10 @@ def late_response_and_disconnect():
             client.revoke(body)
             return response
 
+        cloud = client.aws(body, ['body'])
         with TestCase().assertRaises(PermissionError):
             policies['account_request'](values, **route(body), operation='body', purpose='compare', channel='oauth',
+                                        aws_grant_id=cloud['grant_id'],
                                         destination='google', recipient='career', data_type='mail', fields=['body'],
                                         source_ref='mail-2', send=late,
                                         resource_fields={(owner, body['account_id'], 'mail-2'): ['body']})

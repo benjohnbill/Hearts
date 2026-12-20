@@ -118,6 +118,8 @@ class Processing(Route):
     fields: list[Id] = Field(min_length=1, max_length=32)
     valid_until: str
     off_korea: bool = False
+    dependencies: dict[Id, list[Id]] = Field(default_factory=dict)
+    destination: Id | None = None
 
 
 class Extend(Input):
@@ -158,6 +160,7 @@ def register(registry):
     registry.policies.update(progress=partial(progress.progress, database),
                              revoke_device=sessions.revoke_device,
                              authority=partial(authority.authority, registry),
+                             prepare_account_request=partial(authority.prepare_account_request, registry),
                              account_request=partial(authority.account_request, registry),
                              progress_at_use=progress.progress_at_use, bind_progress=progress.bind_progress,
                              pending_changes=changes.pending_changes, acknowledge_change=changes.acknowledge_change)
@@ -214,7 +217,7 @@ def register(registry):
             with sessions.scoped(database, values, None, data.agent_id) as (tx, device):
                 return consent.collect(tx, device, data, expiry(data.valid_until))
         with sessions.scoped(database, values, data.account_id, data.agent_id) as (tx, device):
-            return consent.permit(tx, device, data, expiry(data.valid_until))
+            return consent.permit(registry, tx, device, data, expiry(data.valid_until))
 
     @router.post('/revoke')
     def revoke(data: Route, request: Request):

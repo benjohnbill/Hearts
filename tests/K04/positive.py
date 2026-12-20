@@ -72,10 +72,15 @@ def actual_request_history():
         body, = client.extend(personal, 'body')['grants']
         allowed = {(owner, personal['account_id'], 'mail-2'): ['headers.subject', 'body'],
                    (owner, work['account_id'], 'mail-2'): ['headers.subject']}
+        aws = {}
+        for origin in [personal, work, body]:
+            fields = ['body'] if origin == body else ['headers.subject']
+            aws[origin['grant_id']] = client.aws(origin, fields)['grant_id']
 
         def read(grant, **overrides):
             fields = ['body'] if grant == body else ['headers.subject']
             params = dict(route(grant), purpose='compare', operation=grant['operation'], fields=fields,
+                          aws_grant_id=aws[grant['grant_id']],
                           source_ref='mail-2', recipient='career', resource_fields=allowed,
                           channel='oauth', destination='google', data_type='mail')
             return registry.policies['account_request']((client.credential,), send=client.provider.read,
@@ -94,6 +99,9 @@ def actual_request_history():
         assert all(row['agent_id'] == 'career' and row['requested_at'] for row in history)
         with TestCase().assertRaises(PermissionError):
             read(personal, account_id=work['account_id'])
+        for denied in [None, aws[work['grant_id']], aws[body['grant_id']]]:
+            with TestCase().assertRaises(PermissionError):
+                read(personal, aws_grant_id=denied)
         for delta in [dict(agent_id='team'), dict(purpose='publish'), dict(fields=['body']),
                       dict(fields=['headers.author_zone']), dict(fields=['headers']), dict(resource_fields={}),
                       dict(destination='aws'), dict(source_ref='mail-3'), dict(recipient='team')]:
@@ -109,12 +117,29 @@ def actual_request_history():
         assert not any(value in str(history) for value in (*client.provider.issued, client.credential, 'marker'))
 
 
+def scoped_cost():
+    from urllib.parse import urlencode
+    from tests.K04.fixture import fixture, route
+    with fixture() as (_, client):
+        client.login('allowance')
+        grant = client.connect()['grants'][0]
+        path = '/v1/cost?' + urlencode(route(grant))
+        assert client.call(path)['funding'] == 'unknown'
+        first = client.credential
+        client.call('/v1/access/session', {'operation': 'rotate'})
+        client.call(path, headers=[('X-Device-Session', first)], expected=403)
+        assert client.call(path)['affected_steps'] == []
+        client.revoke(grant)
+        client.call(path, expected=403)
+
+
 if __name__ == '__main__':
     import sys
     if len(sys.argv) > 1:
         from tests.K04.fixture import run
         from tests.K04.handoffs import scoped_sources
-        run(sign_in, separate_google_grants, supplied_item_without_account, actual_request_history, scoped_sources)
+        run(sign_in, separate_google_grants, supplied_item_without_account, actual_request_history,
+            scoped_sources, scoped_cost)
     else:
         from tests.K10.upgrade import prior_database
         with cluster():

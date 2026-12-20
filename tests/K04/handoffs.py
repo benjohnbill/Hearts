@@ -20,19 +20,37 @@ def scoped_sources():
         values = (client.credential,)
         policies = registry.policies
         stamp = now().isoformat()
-        for entry, fields, data in [
+        screen = client.call('/v1/access/grants', dict(operation='collect', source_ref='window-1', agent_id='career',
+                             data_type='screen', fields=['window'], purpose='compare',
+                             valid_until='2027-01-11T10:35:00+09:00'))
+        for source_grant, fields, data in [
             (headers, ['headers.author_zone'], {'headers': {'author_zone': 'Asia/Seoul'}}),
             (body, ['body.start'], {'body': {'start': stamp}}),
             (calendar, ['attendees', 'attendees_complete'], {'attendees': [], 'attendees_complete': True}),
+            (screen, ['attachment_missing'], {'attachment_missing': True}),
         ]:
+            derived = source_grant == screen
+            dependencies = {'attachment_missing': ['window']} if derived else {}
+            inputs = ['window'] if derived else fields
+            entry = client.aws(source_grant, fields, dependencies=dependencies)
             with policies['authenticated'](values, **route(entry)) as (tx, device):
                 key = owner, entry['account_id'], entry['source_ref']
-                trusted = policies['authority'](tx, device, entry['grant_id'], credentials=values,
-                    source_ref=entry['source_ref'], data_type=entry['data_type'], operation=entry['operation'],
-                    purpose='compare', recipient='career', channel='oauth', destination='google', fields=fields,
-                    resource_fields={key: fields})
+                use = dict(credentials=values, source_ref=entry['source_ref'], data_type=entry['data_type'],
+                           purpose='compare', resource_fields={key: inputs})
+                original = source_grant['grant']
+                collection = policies['authority'](tx, device, source_grant['grant_id'], **use, fields=inputs,
+                            operation=source_grant['operation'], recipient=original['audience'],
+                            channel=original['channel'], destination=original['destination'])
+                trusted = policies['authority'](tx, device, entry['grant_id'], **use, operation='aws',
+                          recipient='hearts', channel='internal', destination='aws', fields=fields,
+                          dependencies=dependencies)
+                if derived:
+                    with TestCase().assertRaises(PermissionError):
+                        policies['authority'](tx, device, entry['grant_id'], **use, operation='aws',
+                            recipient='hearts', channel='internal', destination='aws', fields=['window'])
                 envelope = dict(owner_id=owner, requester_id=owner, device_session=device, roles=['owner'],
-                                agent_id='career', contract_version='1.2.0', required_extensions=['source_fields.v1'],
+                                agent_id='career', contract_version='1.2.0',
+                                required_extensions=[] if derived else ['source_fields.v1'],
                                 grant=entry['grant'])
                 source = dict(owner_id=owner, account_id=entry['account_id'], source_ref=entry['source_ref'],
                               source_revision=2)
@@ -45,15 +63,21 @@ def scoped_sources():
                              valid_at=stamp, known_at=stamp, required_read_ids=['read'], applied_read_ids=['read'],
                              claims=[], observed_states=[], evidence_ids=['evidence'], conflicts=[], unknowns=[],
                              valid_until=entry['grant']['valid_until'])
-                if entry == calendar:
+                if source_grant == calendar:
                     reply['observed_states'].append(dict(source, read_id='read', observed_at=stamp, values=data))
                 else:
                     reply['claims'].append(dict(speaker='sender', kind='notice', provenance=source, values=data))
                 for kind, record in [('H01', observation), ('H02Reply', reply)]:
+                    if not derived:
+                        raw = dict(record, grant=original)
+                        if kind == 'H01':
+                            raw['consent_version'] = original['consent_version']
+                        with TestCase().assertRaises(PermissionError):
+                            handoffs.receive(kind, raw, session=device, authority=collection, now=now())
                     wire = handoffs.encode(kind, record)
                     received = handoffs.receive(kind, json.loads(wire), session=device, authority=trusted, now=now())
                     assert received == record and client.credential.encode() not in wire
-                if entry == headers:
+                if source_grant == headers:
                     observation['values'] = {'headers': {'subject': 'not granted'}}
                     from jsonschema import ValidationError
                     with TestCase().assertRaises(ValidationError):

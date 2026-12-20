@@ -19,7 +19,7 @@ DIRECT = 'https://calendar.google.com/calendar/u/0/r'
 
 
 def store(tx, operation, source, data_type, purpose, fields, until, *, recipient, destination, channel,
-          parent=None, provider_scope=None, sealed=None, off_korea=False):
+          parent=None, provider_scope=None, sealed=None, off_korea=False, dependencies=None):
     if until <= now():
         raise PermissionError
     terms = dict(purpose=purpose, audience=recipient, channel=channel, allowed_fields=fields,
@@ -28,21 +28,23 @@ def store(tx, operation, source, data_type, purpose, fields, until, *, recipient
     require(tx, Ref('revoke', generation))
     tx.connection.execute('INSERT INTO access_route DEFAULT VALUES ON CONFLICT DO NOTHING')
     tx.connection.execute('''
-        INSERT INTO access_grant (grant_id,operation,source_ref,data_type,terms,parent_id,provider_scope,sealed,off_korea)
-        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
-    ''', (generation, operation, source, data_type, Jsonb(terms), parent, provider_scope, sealed, off_korea))
+        INSERT INTO access_grant (grant_id,operation,source_ref,data_type,terms,parent_id,provider_scope,sealed,
+                                  off_korea,dependencies)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+    ''', (generation, operation, source, data_type, Jsonb(terms), parent, provider_scope, sealed, off_korea,
+          Jsonb(dependencies or {})))
     return current(tx, generation)
 
 
 def current(tx, generation, *, device=None):
     require(tx, Ref('revoke', generation))
     row = tx.connection.execute('''
-        SELECT operation, source_ref, data_type, revision, terms, parent_id, provider_scope, off_korea
+        SELECT operation, source_ref, data_type, revision, terms, parent_id, provider_scope, off_korea, dependencies
         FROM access_grant WHERE grant_id = %s AND withdrawn_at IS NULL
     ''', (generation,)).fetchone()
     if not row:
         raise PermissionError
-    operation, source, data_type, revision, terms, parent, provider_scope, off_korea = row
+    operation, source, data_type, revision, terms, parent, provider_scope, off_korea, dependencies = row
     require(tx, Ref('delete', source), Ref('unshare', generation))
     if not datetime.fromisoformat(terms['valid_from']) <= now() < datetime.fromisoformat(terms['valid_until']):
         raise PermissionError
@@ -51,10 +53,13 @@ def current(tx, generation, *, device=None):
         if device is not None and terms['audience'] != device:
             raise PermissionError
     if parent:
+        if dependencies is None:
+            raise PermissionError
         current(tx, parent, device=device)
     return dict(grant_id=generation, agent_id=tx.scope.agent_id, account_id=tx.scope.account_id,
                 source_ref=source, operation=operation, data_type=data_type, parent_id=parent,
-                off_korea=off_korea, provider_scope=provider_scope, grant=dict(terms, consent_version=revision))
+                off_korea=off_korea, dependencies=dependencies or {}, provider_scope=provider_scope,
+                grant=dict(terms, consent_version=revision))
 
 
 def all_current(tx):

@@ -3,6 +3,7 @@ from datetime import datetime
 
 from server.access import grants
 from server.access.authority import covered
+from server.access.directory import require_recipient
 
 
 MODEL = 'global.openai.gpt-6.1-terra'
@@ -20,7 +21,7 @@ def collect(tx, device, data, until):
                         recipient=device, destination='device', channel='local')
 
 
-def permit(tx, device, data, until):
+def permit(registry, tx, device, data, until):
     source = grants.current(tx, data.grant_id)
     terms = source['grant']
     if (source['operation'] not in ('headers', 'calendar', 'body', 'collect', 'supplied')
@@ -33,15 +34,24 @@ def permit(tx, device, data, until):
         raise PermissionError
     if (operation == 'model') != data.off_korea:
         raise PermissionError
-    if operation == 'share' and (data.recipient in ('unknown', 'hearts', MODEL, device)
-                                 or data.channel in ('unknown', 'bedrock', 'internal', 'local')):
+    if operation == 'share':
+        require_recipient(registry, tx, data.recipient, data.channel, data.destination)
+    elif data.destination is not None:
         raise PermissionError
     fields = set(data.fields)
-    if not covered(terms['allowed_fields'], fields - DERIVED):
-        raise PermissionError
-    if ('file_name' in fields and source['data_type'] != 'file'
+    derived = fields & DERIVED
+    if 'attachment_missing' in fields and 'window' in terms['allowed_fields']:
+        derived.add('attachment_missing')
+    if (set(data.dependencies) != derived
+            or 'file_name' in fields and source['data_type'] != 'file'
             or 'transcript' in fields and source['data_type'] != 'microphone'):
         raise PermissionError
+    for inputs in data.dependencies.values():
+        if not inputs or len(set(inputs)) != len(inputs) or not covered(terms['allowed_fields'], inputs):
+            raise PermissionError
+    raw = fields - derived
+    if raw and not covered(terms['allowed_fields'], raw):
+        raise PermissionError
     return grants.store(tx, operation, source['source_ref'], source['data_type'], data.purpose, data.fields,
-                        until, recipient=data.recipient, destination=operation, channel=data.channel,
-                        parent=data.grant_id, off_korea=data.off_korea)
+                        until, recipient=data.recipient, destination=data.destination or operation, channel=data.channel,
+                        parent=data.grant_id, off_korea=data.off_korea, dependencies=data.dependencies)
