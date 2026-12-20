@@ -9,9 +9,9 @@ from types import MappingProxyType
 from typing import NamedTuple
 
 from server.bootstrap import Registry
-from server.gates import require
+from server.gates import require, require_active
 from server.sandbox.page import Page
-from server.sandbox.wire import receive, send
+from server.sandbox.wire import exchange
 from server.state import Scope, now
 
 
@@ -39,18 +39,18 @@ class Job:
         with self.registry.database.transaction(self.scope) as tx:
             require(tx)
             row = tx.connection.execute('''
-                SELECT progress FROM step_state
+                SELECT progress, wake_at FROM step_state
                 WHERE task_id = %s AND step_id = %s AND worker_id = %s AND wake_at > %s
-                AND NOT EXISTS (SELECT 1 FROM prevention.record
-                    WHERE (kind, subject) IN (('stop', %s), ('cancel', %s)))
-            ''', (self.step['task_id'], self.step['step_id'], self.worker_id, now(),
-                  self.step['task_id'], self.step['operation_key'])).fetchone()
+                FOR SHARE
+            ''', (self.step['task_id'], self.step['step_id'], self.worker_id, now())).fetchone()
             if not row or row[0] != self.step:
                 raise PermissionError('inactive sandbox assignment')
             refs = policy(tx, row[0], operation)
             if not refs:
                 raise PermissionError('unresolved sandbox authority')
-            require(tx, *refs)
+            require_active(tx, self.step['task_id'], self.step['operation_key'], *refs)
+            if row[1] <= now():
+                raise PermissionError('expired sandbox assignment')
 
     @contextmanager
     def _connect(self, operation):
@@ -64,8 +64,7 @@ class Job:
     def run(self, source: str) -> tuple[int, str]:
         use = Use('python', sha256(source.encode()).hexdigest())
         with self._connect(use) as channel:
-            send(channel, {'python': source})
-            result = receive(channel)
+            result = exchange(channel, {'python': source}, lambda: self._check(use))
             self._check(use)
             return result['exit'], result['output']
 

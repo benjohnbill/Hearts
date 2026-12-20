@@ -10,7 +10,7 @@ from pathlib import Path
 from threading import Thread
 from uuid import uuid4
 
-from server.sandbox.wire import LIMIT, receive, send
+from server.sandbox.wire import LIMIT, receive, release, send
 
 
 class _RemovalFailed(RuntimeError):
@@ -38,7 +38,8 @@ def _isolated(name, mounts, environment):
             and host['IpcMode'] == 'private' and host['ReadonlyRootfs']
             and not host['Privileged'] and not host['Devices'] and not host['CapAdd']
             and host['CapDrop'] == ['ALL'] and 'no-new-privileges:true' in host['SecurityOpt']
-            and host['Memory'] > 0 and host['PidsLimit'] > 0 and host['NanoCpus'] > 0
+            and 0 < host['Memory'] <= host['MemorySwap'] <= 512 * 1024 * 1024
+            and 0 < host['PidsLimit'] <= 256 and 0 < host['NanoCpus'] <= 1_000_000_000
             and len(guest['Mounts']) == len(mounts)
             and all(m['Type'] == 'bind' and not m['RW'] and mounts.get(m['Source']) == m['Destination']
                     for m in guest['Mounts']))
@@ -67,8 +68,8 @@ def _guest(mounts=None):
             raise _RemovalFailed from error
 
 
-def _run(source):
-    with _guest() as name, tempfile.TemporaryFile() as data:
+def _run(name, source):
+    with tempfile.TemporaryFile() as data:
         data.write(source.encode())
         data.seek(0)
         with subprocess.Popen(['docker', 'exec', '-i', name, 'timeout', '-k', '1', '8', 'python', '-I', '-'],
@@ -86,13 +87,16 @@ def _browse(options, reader, writer, request):
         command = ['docker', 'exec', '-i', name, '/browser/node', '-e', script]
         with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as process:
             try:
-                while request.get('action') in ('open', 'text', 'click', 'download', 'saved'):
-                    send(process.stdin, request)
+                while request != {'action': 'close'}:
+                    if request.get('prepare') not in ('open', 'text', 'click', 'download', 'saved'):
+                        raise PermissionError('unsupported browser action')
+                    payload = release(reader, writer, request)
+                    if payload is None:
+                        break
+                    send(process.stdin, payload)
                     send(writer, receive(process.stdout))
                     request = receive(reader)
-                if request != {'action': 'close'}:
-                    raise PermissionError('unsupported browser action')
-                send(process.stdin, request)
+                send(process.stdin, {'action': 'close'})
                 process.stdin.close()
                 if process.wait(timeout=5):
                     raise RuntimeError('browser failed to close')
@@ -109,9 +113,12 @@ class _Handler(socketserver.StreamRequestHandler):
         request = receive(self.rfile)
         try:
             match request:
-                case {'python': str(source)}:
-                    send(self.wfile, _run(source))
-                case {'action': 'open'} if self.server.browser:
+                case {'prepare': 'python'}:
+                    with _guest() as name:
+                        payload = release(self.rfile, self.wfile, request)
+                        result = {'closed': True} if payload is None else _run(name, payload['python'])
+                    send(self.wfile, result)
+                case {'prepare': 'open'} if self.server.browser:
                     _browse(self.server.browser, self.rfile, self.wfile, request)
         except _RemovalFailed:
             send(self.wfile, {'failed': 'cleanup'})

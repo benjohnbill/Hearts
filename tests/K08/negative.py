@@ -98,6 +98,14 @@ class Drift(TestCase):
             assigned('unexpected-environment').run('print(42)')
 
 
+class ResourceBounds(TestCase):
+    def test_refuse_oversized_reservations_before_execution(self):
+        job = assigned('resource-caps')
+        for limit in ('Memory', 'MemorySwap', 'NanoCpus', 'PidsLimit'):
+            with self.subTest(limit=limit), self.assertRaisesRegex(PermissionError, 'unsafe sandbox'):
+                job.run('print(42)')
+
+
 class Cleanup(TestCase):
     def test_discard_even_if_destruction_fails(self):
         job = assigned('quarantine')

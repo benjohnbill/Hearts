@@ -2,11 +2,17 @@ const { chromium } = require('/browser/playwright-core');
 const { createInterface } = require('node:readline');
 const { readFile } = require('node:fs/promises');
 
+function downloadPath(name) {
+  if (!name || name === '.' || name === '..' || name.includes('/') || name.includes('\\')) {
+    throw new Error('invalid download name');
+  }
+  return '/tmp/downloads/' + name;
+}
+
 async function run() {
   const browser = await chromium.launch({ executablePath: '/browser/chrome', headless: true });
   const page = await browser.newPage({ serviceWorkers: 'block', acceptDownloads: true });
   page.setDefaultTimeout(3000);
-  const downloads = new Map();
   const input = createInterface({ input: process.stdin });
   for await (const line of input) {
     const { action, origin, html, selector } = JSON.parse(line);
@@ -31,12 +37,18 @@ async function run() {
       case 'download': {
         const [file] = await Promise.all([page.waitForEvent('download'), page.locator(selector).click()]);
         const name = file.suggestedFilename();
-        downloads.set(name, await file.path());
-        value = [name, (await readFile(downloads.get(name))).toString('base64')];
+        const path = downloadPath(name);
+        await file.saveAs(path);
+        await file.delete();
+        value = [name, (await readFile(path)).toString('base64')];
         break;
       }
       case 'saved':
-        if (downloads.has(selector)) value = (await readFile(downloads.get(selector))).toString('base64');
+        try {
+          value = (await readFile(downloadPath(selector))).toString('base64');
+        } catch (error) {
+          if (error.code !== 'ENOENT') throw error;
+        }
         break;
       case 'close':
         await browser.close();

@@ -1,7 +1,7 @@
 from base64 import b64decode
 from threading import Lock
 
-from server.sandbox.wire import receive, send
+from server.sandbox.wire import close, exchange
 
 
 class Takeover:
@@ -23,24 +23,21 @@ class Page:
         self._controller = self
 
     def _check(self, caller):
-        if self._controller is not caller:
+        if self._controller is not caller or self._channel.closed:
             raise PermissionError('browser control unavailable')
         self._job._check(self._use)
 
     def _request(self, caller, action, **fields):
         with self._lock:
             self._check(caller)
-            send(self._channel, dict(action=action, **fields))
-            result = receive(self._channel)
+            result = exchange(self._channel, dict(action=action, **fields), lambda: self._check(caller))
             self._check(caller)
             return result['value']
 
     def _close(self):
         with self._lock:
             self._controller = None
-            send(self._channel, {'action': 'close'})
-            if receive(self._channel) != {'closed': True}:
-                raise RuntimeError('browser cleanup failed')
+            close(self._channel)
 
     def _transfer(self, caller, next_controller):
         with self._lock:
