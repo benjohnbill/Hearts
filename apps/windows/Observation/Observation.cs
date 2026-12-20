@@ -1,10 +1,48 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace Hearts.Windows;
 
+// The queued request only opens the prompt. A separate, later hotkey
+// confirms that same foreground window once. Both times are Win32 ticks.
+public sealed class SelectionPrompt(nint candidate, int shownAt)
+{
+    private bool cancelled;
+
+    public void Cancel() => cancelled = true;
+
+    public nint Confirm(nint foreground, int postedAt)
+    {
+        if (cancelled) return 0;
+        Cancel();
+        return candidate == foreground && unchecked(postedAt - shownAt) > 0 ? candidate : 0;
+    }
+}
+
 public sealed record DraftScope(nint Window, string Account, string Input, string DraftId, bool Sensitive = false);
+public readonly record struct AttachmentInfo(int Type, bool? Hidden, int? Flags);
+
 public sealed record Draft(string Text, int? AttachmentCount)
 {
+    private static readonly Regex Promise = new(
+        @"첨부\s*(?:합니다|드립니다|했습니다|했어|해요|해\s*드|하겠|할게|하였|하니|된\s*파일)" +
+        @"|\b(?:(?:I|we)(?:'ve|’ve|'m|’m|\s+(?:have|am|are|will))?\s+attach(?:ed|ing)?|" +
+        @"(?:find|see|is|are)\s+(?:the\s+)?attached|attached\s+(?:is|are))\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
+
+    public static Draft FromAttachments(IEnumerable<AttachmentInfo> items, Func<string?> readBody)
+    {
+        const int inlineReference = 4; // PR_ATTACH_FLAGS: ATT_MHTML_REF
+        var unknown = false;
+        foreach (var item in items)
+        {
+            if (item.Hidden == true || (item.Flags & inlineReference) == inlineReference) continue;
+            if (item is { Type: 1 or 5, Hidden: false, Flags: 0 }) return new Draft("", 1);
+            unknown = true;
+        }
+        return !unknown && readBody() is { } body ? new Draft(body, 0) : new Draft("", null);
+    }
+
     public bool? MissingAttachment
     {
         get
@@ -17,8 +55,7 @@ public sealed record Draft(string Text, int? AttachmentCount)
                 if (text.StartsWith('>')) continue;
                 if (text.StartsWith("-----Original Message-----") || text.StartsWith("보낸 사람:") ||
                     text.StartsWith("From:", StringComparison.OrdinalIgnoreCase)) break;
-                if (text.Contains("첨부", StringComparison.Ordinal) ||
-                    text.Contains("attach", StringComparison.OrdinalIgnoreCase)) return true;
+                if (Promise.IsMatch(text)) return true;
             }
             return false;
         }
@@ -76,7 +113,7 @@ public sealed class Observation(IDraftWindow window)
         bool Revision(string name) => record.TryGetProperty(name, out var value) &&
             value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out var number) && number > 0;
         if (record.ValueKind == JsonValueKind.Object && Text("handoff") == "H07" &&
-            System.Text.RegularExpressions.Regex.IsMatch(Text("contract_version") ?? "", @"\A1\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\z") &&
+            Regex.IsMatch(Text("contract_version") ?? "", @"\A1\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\z") &&
             record.TryGetProperty("required_extensions", out var extensions) &&
             extensions.ValueKind == JsonValueKind.Array && extensions.GetArrayLength() == 0 &&
             Text("requester_id") == expected.OwnerId && Text("owner_id") == expected.OwnerId &&

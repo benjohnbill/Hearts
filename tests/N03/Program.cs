@@ -17,6 +17,17 @@ if (!observation.CheckControl(initial, step, now) || window.Reads.Count > 0)
 if (args.Single() == "negative")
 {
     window.Current = selected with { Window = 99 };
+    // A selection request made in A was delivered only after B came forward.
+    // Neither that request nor an already queued confirmation may open B.
+    var delayed = new SelectionPrompt(window.Current.Window, shownAt: 200);
+    if (delayed.Confirm(99, postedAt: 150) != 0 ||
+        new SelectionPrompt(42, 200).Confirm(99, 220) != 0)
+        throw new Exception("An unconfirmed window reached the draft reader.");
+    var cancelled = new SelectionPrompt(42, 200);
+    cancelled.Cancel();
+    if (cancelled.Confirm(42, 220) != 0)
+        throw new Exception("A pending confirmation was revived after a switch.");
+    Console.WriteLine("Queued selection, switched window and cancelled return denied before binding");
     observation.Select(selected);
     if (observation.Active != null || window.Reads.Count != 0)
         throw new Exception("Selection raced a window change and collected another draft.");
@@ -70,7 +81,16 @@ if (args.Single() == "negative")
     Console.WriteLine("5 unverifiable scopes and 2 interrupted reads denied");
     window.DuringRead = null;
     window.Current = selected;
-    window.Draft = new Draft("자료를 첨부합니다.", null);
+    foreach (var text in new[] { "No attachments are required.", "첨부하지 않습니다.",
+                                "Please do not attach the document.", "첨부 파일이 필요하지 않습니다." })
+    {
+        window.Draft = new Draft(text, 0);
+        observation.Select(selected);
+        if (observation.Active == null || observation.MissingAttachment)
+            throw new Exception("A no-attachment statement must stay silent.");
+    }
+    Console.WriteLine("4 explicit no-attachment statements suppressed");
+    window.Draft = Draft.FromAttachments([new AttachmentInfo(1, null, 0)], () => "자료를 첨부합니다.");
     observation.Select(selected);
     if (observation.MissingAttachment || !observation.Status.Contains("확인할 수 없"))
         throw new Exception("An unknown attachment list cannot prove an omission.");
@@ -107,6 +127,9 @@ if (args.Single() == "negative")
     Console.WriteLine("Rejected K01, incompatible scope, stop and takeover halted observation");
     return;
 }
+var prompt = new SelectionPrompt(42, shownAt: 200);
+if (prompt.Confirm(42, postedAt: 220) != selected.Window || prompt.Confirm(42, postedAt: 240) != 0)
+    throw new Exception("Confirmation must bind exactly one selection after the prompt is shown.");
 observation.Select(selected);
 if (observation.Active != selected || !observation.MissingAttachment ||
     !observation.Status.Contains("42") || !observation.Status.Contains("업무") ||
@@ -119,7 +142,12 @@ if (receipt.Count != 0) throw new Exception("Default selection is device only");
 observation.Select(selected, permission);
 if (observation.Status.Contains("이 기기에서만")) throw new Exception("Misleading destination indicator");
 Publish(permission);
-window.Draft = new Draft("파일을 첨부합니다.", 1);
+var signature = new AttachmentInfo(1, false, 4);
+window.Draft = Draft.FromAttachments([signature, new AttachmentInfo(1, true, 0)], () => "증빙 파일을 첨부합니다.");
+observation.Refresh();
+if (!observation.MissingAttachment)
+    throw new Exception("An inline signature must not satisfy the requested file.");
+window.Draft = Draft.FromAttachments([signature, new AttachmentInfo(1, false, 0)], () => "파일을 첨부합니다.");
 observation.Refresh();
 if (observation.Active == null || observation.MissingAttachment)
     throw new Exception("Manual attachment should clear the warning.");
@@ -131,6 +159,9 @@ window.Draft = new Draft("제출 일정은 다음 주입니다.", 0);
 observation.Refresh();
 if (observation.MissingAttachment) throw new Exception("No missing attachment was implied.");
 Console.WriteLine("Manual repair and unrelated draft suppressed");
+window.Draft = new Draft("I've attached the requested evidence.", 0);
+observation.Refresh();
+if (!observation.MissingAttachment) throw new Exception("An affirmative attachment statement was missed.");
 window.Draft = new Draft("참고용 원문입니다.\n> 증빙을 첨부합니다.", 0);
 observation.Refresh();
 if (observation.MissingAttachment) throw new Exception("A quotation is not a promise to attach.");

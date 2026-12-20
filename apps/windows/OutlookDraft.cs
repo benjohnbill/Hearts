@@ -54,14 +54,39 @@ internal sealed class OutlookDraft : IDraftWindow
     public Draft Read(DraftScope selected)
     {
         if (Current != selected || closed) return new Draft("", null);
-        int count;
-        try { count = mail.Attachments.Count; }
+        try
+        {
+            return Draft.FromAttachments(Attachments(selected),
+                () => Current == selected && !closed ? (string?)mail.Body : null);
+        }
         catch (COMException) { return new Draft("", null); }
-        // A signature image can also appear in Attachments. Never claim a file
-        // is missing on ambiguous evidence, or fetch its name or contents.
-        if (count != 0) return new Draft("", count);
-        if (Current != selected || closed) return new Draft("", null);
-        return new Draft(mail.Body, count);
+    }
+
+    private IEnumerable<AttachmentInfo> Attachments(DraftScope selected)
+    {
+        const string tags = "http://schemas.microsoft.com/mapi/proptag/";
+        dynamic items = mail.Attachments;
+        int count = items.Count;
+        for (int index = 1; index <= count; index++)
+        {
+            if (Current != selected || closed)
+            {
+                yield return default;
+                yield break;
+            }
+            dynamic item = items.Item(index);
+            dynamic properties = item.PropertyAccessor;
+            bool? hidden = null;
+            try { hidden = properties.GetProperty(tags + "0x7FFE000B"); }
+            catch (COMException error) when (error.HResult == unchecked((int)0x8004010F)) { } // property absent
+            int flags = 0;
+            if (hidden != true)
+            {
+                try { flags = properties.GetProperty(tags + "0x37140003"); }
+                catch (COMException error) when (error.HResult == unchecked((int)0x8004010F)) { } // absent means zero
+            }
+            yield return new AttachmentInfo(item.Type, hidden, flags);
+        }
     }
 
     private static string? BodyInput(nint selected)
