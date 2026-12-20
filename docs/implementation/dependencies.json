@@ -335,6 +335,7 @@
         "D"
       ],
       "paths": [
+        ".github/workflows/ios.yml",
         "apps/ios/calendar",
         "apps/ios/Agent.xcodeproj",
         "apps/ios/Info.plist",
@@ -360,7 +361,7 @@
         "Q16"
       ],
       "input": "Use K01 accepted and rejected examples with its own local receiver. Use the platform build tools.",
-      "positive": "Own the Xcode project, entitlements, capabilities and app entry. Build SwiftUI. Use K01 Korean examples for approval, account switch, stop, return and VoiceOver. Submit to a worktree-local K01 receiver without K02. Pre-link local Swift package slots for apps/ios/delivery, place, voice, work and library, each with an empty package and a FeatureRegistry entry. The feature ticket fills its slot without editing the project. Declare push, location, microphone and speech usage keys and the remote-notification background mode now. Apply state_revision monotonically from the K01 examples. Ownership of each slot passes to its feature ticket after N01 merges.",
+      "positive": "Own the Xcode project, entitlements, capabilities and app entry. Add a GitHub Actions workflow that builds the app and runs its tests on a macOS runner and an iOS Simulator without code signing, so that later iOS work can be verified without a local Mac. Build SwiftUI. Use K01 Korean examples for approval, account switch, stop, return and VoiceOver. Submit to a worktree-local K01 receiver without K02. Pre-link local Swift package slots for apps/ios/delivery, place, voice, work and library, each with an empty package and a FeatureRegistry entry. The feature ticket fills its slot without editing the project. Declare push, location, microphone and speech usage keys and the remote-notification background mode now. Apply state_revision monotonically from the K01 examples. Ownership of each slot passes to its feature ticket after N01 merges.",
       "negative": "At 17:00 ask for the end and discard the 16:00 approval. Block required unknown semantics. Do not count a simulator as an installed phone.",
       "run": "make case ID=N01",
       "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
@@ -578,6 +579,7 @@
         "D"
       ],
       "paths": [
+        ".github/workflows/macos.yml",
         "apps/macos",
         "tests/N04"
       ],
@@ -592,7 +594,7 @@
         "Q09"
       ],
       "input": "Use K01 accepted and rejected examples with its own local receiver. Use the platform build tools.",
-      "positive": "Use Swift for installed functions. Expose the selected scope and stop control. Detect the missing file without observing another window.",
+      "positive": "Use Swift for installed functions. Add a GitHub Actions workflow that builds the helper and runs its tests on a macOS runner. Expose the selected scope and stop control. Detect the missing file without observing another window.",
       "negative": "Withdraw permission or switch the input target. Stop capture and discard temporary content. A browser test cannot pass this case. With device-only consent send nothing to AWS.",
       "run": "make case ID=N04",
       "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
