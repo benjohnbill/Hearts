@@ -2,6 +2,8 @@ import json
 import os
 import re
 from datetime import datetime, timedelta
+from http.client import HTTPConnection
+from urllib.parse import urlsplit
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
@@ -13,6 +15,9 @@ core = Path('contracts/core')
 examples = json.loads((core / 'accepted.json').read_text())
 spec = json.loads((core / 'openapi.json').read_text())
 assert spec['openapi'].startswith('3.1.')
+schemes = spec['components']['securitySchemes']
+transports = {schemes[key]['in']: schemes[key]['name']
+              for option in spec['security'] for key in option if len(option) == 1}
 schema = json.loads((core / 'schema.json').read_text())
 registry = Registry().with_resource('schema.json', Resource.from_contents(schema))
 
@@ -37,9 +42,28 @@ delivery = {'account_id': target[0], 'target': target[1], 'attempt_id': 'send-1'
             'operation_key': 'replace-1', 'expected_revision': 7, 'value': {'marker': 'new'}}
 
 
-def request(url, path, body=None, session='web-1'):
+def progress_with_fields(url, path, fields):
+    connection = HTTPConnection(urlsplit(url).netloc, timeout=2)
+    try:
+        connection.putrequest('GET', path)
+        for name, value in fields:
+            connection.putheader(name, value)
+        connection.endheaders()
+        with connection.getresponse() as response:
+            result = json.load(response)
+            check_http(path, 'get', None, response.status, result)
+            return response.status, result
+    finally:
+        connection.close()
+
+def request(url, path, body=None, session='web-1', *, cookie=None):
     data = None if body is None else json.dumps(body).encode()
-    headers = {'X-Device-Session': session, 'Content-Type': 'application/json'}
+    headers = {'Content-Type': 'application/json'}
+    if path.startswith('/v1/'):
+        if session is not None:
+            headers[transports['header']] = session
+        if cookie is not None:
+            headers['Cookie'] = transports['cookie'] + '=' + cookie
     try:
         response = urlopen(Request(url + path, data, headers), timeout=2)
     except HTTPError as error:

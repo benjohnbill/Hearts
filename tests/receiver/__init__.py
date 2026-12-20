@@ -10,6 +10,9 @@ def error(status: int, code: str) -> tuple[int, dict]:
 
 
 class Loopback:
+    def _session(self, headers):
+        return headers.get('X-Device-Session')
+
     def __enter__(self) -> Self:
         receiver = self
 
@@ -31,7 +34,7 @@ class Loopback:
 
             def reply(self, body):
                 status, result = receiver.receive(self.command, self.path,
-                                                  self.headers.get('X-Device-Session'), body)
+                                                  receiver._session(self.headers), body)
                 data = json.dumps(result, allow_nan=False, ensure_ascii=False).encode()
                 self.send_response(status)
                 self.send_header('Content-Type', 'application/json')

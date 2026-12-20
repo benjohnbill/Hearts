@@ -2,6 +2,7 @@ import json
 from datetime import datetime
 from pathlib import Path
 
+from inside import verify
 from tests.receiver.client_api import ClientAPI
 from tests.replay import replay, request
 
@@ -62,3 +63,42 @@ with replay(witnessed=True) as run:
     assert request(run.url, '/mail?fields=headers,body') == mail
     assert run.control('observe')['counts'] == [0, 0, 0]
     print('In-process reset: clock, grants, sources and independent history restored')
+
+    run.control('user_edit', attendees=['guest-1'], recurrence={
+        'series_id': 'series-1', 'original_start': '2027-01-12T14:00:00+09:00'})
+    instance = request(run.url, '/calendar?target=demo-calendar/cal-42')
+    assert instance['recurrence'] == {'series_id': 'series-1', 'original_start': '2027-01-12T14:00:00+09:00'}
+    assert instance['attendees_complete'] and instance['attendees'] == ['guest-1']
+    sibling = '/calendar?target=demo-calendar/cal-43'
+    other = request(run.url, sibling)
+    assert other['source_ref'] == 'demo-calendar/cal-43'
+    assert other['recurrence'] == {'series_id': 'series-1', 'original_start': '2027-01-19T14:00:00+09:00'}
+    run.control('scope', write=True)
+    assert request(run.url, '/changes', dict(delivery, expected_revision=8)) == {'revision': 9}
+    changed = request(run.url, '/calendar')
+    assert changed['recurrence'] == instance['recurrence'] and changed['values'] == delivery['value']
+    unchanged = request(run.url, sibling)
+    assert unchanged['source_revision'] == other['source_revision']
+    assert unchanged['values'] == {'start': '2027-01-19T14:00:00+09:00', 'end': '2027-01-19T15:00:00+09:00'}
+    assert run.control('observe')['counts'] == [1, 1, 1]
+    print('Conditional update affects only one occurrence, preserving original identity and sibling')
+
+    sibling_write = dict(delivery, target=other['source_ref'], attempt_id='send-2',
+                         operation_key='move-43', expected_revision=other['source_revision'],
+                         value={'start': '2027-01-19T16:00:00+09:00', 'end': '2027-01-19T17:00:00+09:00'})
+    assert request(run.url, '/changes', sibling_write) == {'revision': 2}
+    assert request(run.url, sibling)['values'] == sibling_write['value']
+    assert request(run.url, '/calendar')['source_revision'] == 9
+    assert request(run.url, '/proof?attempt_id=send-2') == {}
+    findings = ['outcome', 'actor', 'effect_count']
+    run.control('reveal', attempt_id='send-2', findings=findings)
+    assert request(run.url, '/proof?attempt_id=send-2') == {
+        'outcome': 'applied', 'actor': 'career', 'effect_count': 1}
+    assert request(run.url, '/proof?attempt_id=send-1') == {}
+    run.control('reveal', attempt_id='send-1', findings=findings)
+    assert request(run.url, '/proof?attempt_id=send-1')['effect_count'] == 2
+    run.control('gap')
+    assert 'effect_count' not in request(run.url, '/proof?attempt_id=send-2')
+    print('Selective proof counts one sibling change, not the two changes to the first occurrence')
+
+verify(delivery)
