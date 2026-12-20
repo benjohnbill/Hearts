@@ -1,0 +1,27 @@
+name: N04 macOS
+on:
+  push:
+    branches: [work/N04]
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: macos-15
+    timeout-minutes: 10
+    env:
+      HEARTS_NOW: '2027-01-11T10:10:00+09:00'
+      PYTHONPATH: ${{ github.workspace }}
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.13'
+      - name: Prepare contract receivers
+        run: |
+          swiftc --version
+          python3 -m pip install -q -r contracts/core/requirements.txt
+      - name: Positive native case
+        run: HEARTS_FIXTURE=$(mktemp -d) python3 tests/N04/positive.py

@@ -1,0 +1,34 @@
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+from urllib.request import urlopen
+
+
+def github(path):
+    with urlopen('https://api.github.com/repos/benjohnbill/Hearts/actions/' + path, timeout=15) as response:
+        return json.load(response)
+
+
+def run(case):
+    if sys.platform != 'darwin':
+        # K00 runs on pinned Linux tools. Require independent macOS evidence;
+        # the local contract replay alone is never a native pass.
+        revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
+        runs = github(f'runs?event=push&branch=work%2FN04&head_sha={revision}')
+        match = next(r for r in runs['workflow_runs'] if r['path'] == '.github/workflows/macos.yml'
+                     and r['head_sha'] == revision and r['head_branch'] == 'work/N04')
+        assert match['conclusion'] == 'success'
+        jobs = github(f"runs/{match['id']}/jobs")
+        native = next(job for job in jobs['jobs'] if job['name'] == 'native' and 'macos-15' in job['labels'])
+        assert native['conclusion'] == 'success'
+        assert f'{case.title()} native case' in {s['name'] for s in native['steps'] if s['conclusion'] == 'success'}
+        print('Native evidence:', match['html_url'], revision, case)
+        return None
+
+    output = Path(os.environ['HEARTS_FIXTURE']) / case
+    sources = [p for p in Path('apps/macos').glob('*.swift') if p.name != 'main.swift']
+    subprocess.run(['swiftc', '-parse-as-library', *sources, f'tests/N04/{case}.swift', '-o', output], check=True)
+    result = subprocess.check_output([output])
+    return json.loads(result)
