@@ -33,7 +33,11 @@ final class DraftObserver {
     }
 
     var desktop: Desktop? {
-        guard destination == .control, let scope, let attachmentMissing, current() == scope else { return nil }
+        guard destination == .control, let scope, let attachmentMissing else { return nil }
+        guard current() == scope else {
+            stop()
+            return nil
+        }
         return Desktop(window_id: scope.window, input_id: scope.input, attachment_missing: attachmentMissing)
     }
 
