@@ -8,6 +8,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+import yaml
+
 
 # Reject credential files and common literal assignments, never echo a match.
 CREDENTIAL = re.compile(
@@ -15,8 +17,9 @@ CREDENTIAL = re.compile(
     rb'\b(?:gh[pousr]_|github_pat_|sk-)[\w-]{12,}|Bearer\s+[\w.~-]{10,}',
     re.I,
 )
+FIELD = rb'\w*(?:api[_-]?key|access[_-]?key(?:_id)?|token|secret|password)'
 ASSIGNMENT = re.compile(
-    rb'''(?<!\$\{)\b\w*(?:api[_-]?key|access[_-]?key(?:_id)?|token|secret|password)["']?[ \t]*[:=][ \t]*'''
+    rb'''(?<!\$\{)\b''' + FIELD + rb'''["']?[ \t]*[:=][ \t]*'''
     rb'''(?="((?:[^"\\\r\n]|\\.)+)"|'((?:[^'\\\r\n]|\\.)+)'|([^\s"'][^\r\n]*))''',
     re.I,
 )
@@ -41,8 +44,40 @@ def contains_secret(data, *, source=False):
     return False
 
 
+def compose_contains_secret(data):
+    # Inspect each file before Compose interpolates variables or merges overrides.
+    # Read nodes, not constructed objects: YAML tags, aliases and duplicate keys
+    # must not execute code or hide a literal behind a later value.
+    if CREDENTIAL.search(data):
+        return True
+    pending = list(yaml.compose_all(data, Loader=yaml.BaseLoader))
+    seen = set()
+    while pending:
+        node = pending.pop()
+        if node in seen:
+            continue
+        seen.add(node)
+        if isinstance(node, yaml.MappingNode):
+            for key, value in node.value:
+                if (isinstance(key, yaml.ScalarNode) and isinstance(value, yaml.ScalarNode)
+                        and re.fullmatch(FIELD, key.value.encode(), re.I)
+                        and value.value and not REFERENCE.fullmatch(value.value.encode())):
+                    return True
+                pending.extend((key, value))
+        elif isinstance(node, yaml.SequenceNode):
+            pending.extend(node.value)
+        else:
+            scalar = node.value.encode()
+            name, _, value = scalar.partition(b'=')
+            if value and re.fullmatch(FIELD, name, re.I) and not REFERENCE.fullmatch(value):
+                return True
+            if contains_secret(scalar):
+                return True
+    return False
+
+
 def tools(env):
-    versions = {'python': platform.python_version()}
+    versions = {'python': platform.python_version(), 'pyyaml': yaml.__version__}
     commands = {
         'make': ['make', '--version'],
         'git': ['git', '--version'],
@@ -81,7 +116,7 @@ owner = branch.removeprefix('work/') if branch.startswith('work/') else case
 staged = sys.argv[1] == 'staged'
 
 
-def audit():
+def audit(compose_files):
     if staged:
         paths = changed('diff', '--cached', '--no-renames', '--name-only', 'HEAD')
     else:
@@ -93,7 +128,7 @@ def audit():
             if not allowed.intersection(path.parents) and path not in allowed:
                 sys.exit('undeclared path')
 
-    inputs = paths.copy()
+    inputs = paths | compose_files
     if not staged:
         inputs.update(Path('tests/runner').glob('*.py'))
         if case in items:
@@ -112,22 +147,23 @@ def audit():
             if not path.is_file():
                 continue
             data = path.read_bytes()
-        if path.name.startswith('.env') or contains_secret(data, source=path.suffix == '.py'):
-            sys.exit('possible secret in input')
         try:
+            if path in compose_files:
+                sensitive = compose_contains_secret(data)
+            else:
+                sensitive = path.name.startswith('.env') or contains_secret(data, source=path.suffix == '.py')
+            if sensitive:
+                sys.exit('possible secret in input')
             if path.suffix == '.py':
                 compile(data, str(path), 'exec')
             if path.suffix == '.json':
                 json.loads(data)
+        except yaml.YAMLError:
+            sys.exit('Compose configuration failed')
         except (SyntaxError, ValueError):
             sys.exit('invalid syntax in Python or JSON input')
     return bool(paths)
 
-
-dirty = audit()
-scripts = [Path('tests', case, name + '.py') for name in ('positive', 'negative')]
-if sys.argv[1] == 'case' and (case not in items or not all(script.is_file() for script in scripts)):
-    sys.exit('missing case: both positive.py and negative.py are required')
 
 if Path(tempfile.gettempdir()).resolve().is_relative_to(Path.cwd()):
     sys.exit('temporary storage must be outside the checkout')
@@ -148,6 +184,11 @@ with tempfile.TemporaryDirectory() as tmp:
     else:
         checkout = Path.cwd()
         flags = os.environ['HEARTS_COMPOSE_FLAGS'].split()
+    compose_files = {Path(name) for name in flags[1::2]}
+    dirty = audit(compose_files)
+    scripts = [Path('tests', case, name + '.py') for name in ('positive', 'negative')]
+    if sys.argv[1] == 'case' and (case not in items or not all(script.is_file() for script in scripts)):
+        sys.exit('missing case: both positive.py and negative.py are required')
     project = hashlib.sha256(os.fsencode(Path.cwd())).hexdigest()[:16]
     env = {
         **{key: os.environ[key] for key in ('JAVA_HOME', 'ANDROID_HOME', 'ANDROID_SDK_ROOT') if key in os.environ},
@@ -187,7 +228,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 log.truncate(0)
                 sys.exit('possible secret in case output')
         results[script.stem] = run.returncode
-        dirty |= audit()
+        dirty |= audit(compose_files)
     report = {
         'revision': revision,
         'dirty': dirty,

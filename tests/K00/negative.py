@@ -52,7 +52,7 @@ def evidence(result, *, dirty=True):
     assert 'private-example' not in report
     data = json.loads(report)
     assert data['tools']['python'] == source_version
-    assert set(data['tools']) == {'git', 'make', 'python', 'docker', 'compose'}
+    assert set(data['tools']) == {'git', 'make', 'python', 'pyyaml', 'docker', 'compose'}
     assert data['revision'] == git('rev-parse', 'HEAD')
     assert data['dirty'] is dirty
     assert data['inputs']['clock'] == '2027-01-11T10:10:00+09:00'
@@ -176,9 +176,10 @@ for staged, working, reject, accept in (
     run(*accept, check=True)
 
 
-def compose_password(value):
+def compose_password(value, *, as_list=False):
     field = 'POSTGRES_PASSWORD'
-    extension.write_text(f'services:\n  offline:\n    environment:\n      {field}: {value}\n')
+    entry = f'- "{field}={value}"' if as_list else f'{field}: {value}'
+    extension.write_text(f'services:\n  offline:\n    environment:\n      {entry}\n')
     git('update-index', '--', str(extension.relative_to(root)))
 
 
@@ -198,3 +199,29 @@ compose_password('"${HEARTS_DB_PASSWORD:?synthetic fixture variable required}"')
 for gate in (check, hook):
     result = run(*gate)
     assert result.returncode != 0 and 'Compose' in result.stderr
+
+# A clean checkout still supplies the extension to Compose.
+compose_password(marker)
+checkpoint()
+for gate in (check, hook):
+    result = run(*gate)
+    assert result.returncode != 0 and 'secret' in result.stderr
+    assert marker not in result.stdout + result.stderr
+
+# A quoted list entry is one scalar: the surrounding quotes are not data.
+compose_password('${HEARTS_NOW:?clock required}', as_list=True)
+checkpoint()
+reference = extension.read_text()
+for gate in (check, hook):
+    run(*gate, check=True)
+
+# Keep only the literal in the index, then only in the working copy.
+compose_password(marker, as_list=True)
+literal_entry = extension.read_text()
+for working, reject, accept in ((reference, hook, check), (literal_entry, check, hook)):
+    extension.write_text(working)
+    result = run(*reject)
+    assert result.returncode != 0 and 'secret' in result.stderr
+    assert marker not in result.stdout + result.stderr
+    run(*accept, check=True)
+    git('update-index', '--', str(extension.relative_to(root)))
