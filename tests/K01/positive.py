@@ -113,3 +113,7 @@ for name in ('intake', 'recorded', 'replay'):
     if name != 'intake':
         assert result['confirmation']['scope'] == {'task_id': 'work-42'}
         assert result['confirmation']['recorded_at'] == '2027-01-11T11:02:00+09:00'
+
+with ClientAPI(now, authority, credentials={web: 'web-1'}) as api:
+    api.publish(history[-1])
+    assert request(api.url, step, session=None, cookie=f'"{web}"') == (200, history[-1])

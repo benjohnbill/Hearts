@@ -12,7 +12,7 @@ from urllib.parse import unquote
 
 from jsonschema import ValidationError
 
-from contracts.core import same_terms, validate
+from contracts.core import same_terms, session_credentials, validate
 from tests.receiver import Loopback, error
 
 
@@ -40,13 +40,7 @@ class ClientAPI(Loopback):
     def _session(self, headers):
         if self._credentials is None:
             return super()._session(headers)
-        supplied = headers.get_all('X-Device-Session', [])
-        for cookie in headers.get_all('Cookie', []):
-            for part in cookie.split(';'):
-                name, _, value = part.strip().partition('=')
-                if name == 'hearts_session':
-                    supplied.append(value)
-        return tuple(supplied)
+        return session_credentials(headers.get_all('X-Device-Session', []), headers.get_all('Cookie', []))
 
     def _resolve(self, session):
         if self._credentials is None:

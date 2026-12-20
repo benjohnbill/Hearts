@@ -2,6 +2,8 @@ import json
 import os
 import re
 from datetime import datetime, timedelta
+from http.client import HTTPConnection
+from urllib.parse import urlsplit
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
@@ -39,6 +41,20 @@ target = ('sample-account', 'item-1')
 delivery = {'account_id': target[0], 'target': target[1], 'attempt_id': 'send-1',
             'operation_key': 'replace-1', 'expected_revision': 7, 'value': {'marker': 'new'}}
 
+
+def progress_with_fields(url, path, fields):
+    connection = HTTPConnection(urlsplit(url).netloc, timeout=2)
+    try:
+        connection.putrequest('GET', path)
+        for name, value in fields:
+            connection.putheader(name, value)
+        connection.endheaders()
+        with connection.getresponse() as response:
+            result = json.load(response)
+            check_http(path, 'get', None, response.status, result)
+            return response.status, result
+    finally:
+        connection.close()
 
 def request(url, path, body=None, session='web-1', *, cookie=None):
     data = None if body is None else json.dumps(body).encode()

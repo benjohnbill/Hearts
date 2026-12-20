@@ -4,8 +4,8 @@ from datetime import timedelta
 
 from jsonschema import ValidationError
 
-from checks import authority, check_http, core, delivery, examples, now, request, target
-from contracts.core import encode, stop_recorded_at
+from checks import authority, check_http, core, delivery, examples, now, progress_with_fields, request, target
+from contracts.core import encode, session_credentials, stop_recorded_at
 from old_client import Progress, read_v1
 from tests.receiver.client_api import ClientAPI
 from tests.receiver.external_sink import ExternalSink
@@ -257,3 +257,15 @@ for invalid in ({'scope': {'task_id': 'work-42'}}, {'recorded_at': now.isoformat
         except ValidationError:
             continue
         raise AssertionError('stop route accepted an incomplete confirmation')
+
+with ClientAPI(now, authority, credentials={web: 'web-1', native: 'phone-1'}) as api:
+    api.publish(complete)
+    for left, right in ((native, web), (web, native), ('unknown', web), (web, ''), (web, web)):
+        a, b = f'hearts_session={left}', f'hearts_session="{right}"'
+        expected = (200, complete) if left == right else (403, {'code': 'not_permitted'})
+        for fields in ([('Cookie', a + '; ' + b)], [('Cookie', a), ('Cookie', b)],
+                       [('X-Device-Session', left), ('X-Device-Session', right)]):
+            assert progress_with_fields(api.url, step, fields) == expected
+        assert session_credentials([], [a + '; ' + b]) == (left, right)
+    assert session_credentials([], ['hearts_session="unterminated']) == ('',)
+    assert session_credentials([], []) == ()
