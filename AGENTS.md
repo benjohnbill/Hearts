@@ -20,7 +20,7 @@ Edit `docs/implementation/plan.src.html`. Pack it with the html-plan runtime (`p
 
 ## Work assignment
 
-[ADR 0009](docs/adr/0009-review-and-mac-work.md) assigns the work. A reviewer agent that did not write the change reviews each Issue. benjohnbill integrates: he inspects the surface and the evidence, and merges in dependency order. Do not take N01 (#6) or the device evidence V03, V05, V06 and V24 in a Linux session. A teammate with a Mac does them. Verify other iOS and macOS work with the macOS GitHub Actions workflows from N01 and N04.
+[ADR 0009](docs/adr/0009-review-and-mac-work.md) assigns the work. A reviewer agent that did not write the change reviews each Issue. A merger agent merges reviewed work into the integration branch in dependency order. An Issue merged there counts as done when you choose the next Issue. benjohnbill integrates: he inspects the surface and the evidence, merges the integration branch into main and closes the Issues. Agents do not close Issues. Do not take N01 (#6) or the device evidence V03, V05, V06 and V24 in a Linux session. A teammate with a Mac does them. Verify other iOS and macOS work with the macOS GitHub Actions workflows from N01 and N04.
 
 ## Public data
 
