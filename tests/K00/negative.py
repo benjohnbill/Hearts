@@ -48,14 +48,28 @@ with tempfile.TemporaryDirectory() as temp:
     early = fixture(*preflight, '--offline', check=True)
     assert early.stdout.count('PENDING source files') == 2
     activity = 'apps/android/app/src/main/java/app/hearts/android/MainActivity.kt'
-    for name in ('tests/N02/positive.py', 'tests/C00/positive.py', 'tests/K03/positive.py',
-                 'tests/N02/negative.py', 'tests/C00/negative.py', 'tests/K03/negative.py',
-                 'server/bootstrap/__init__.py', 'server/bootstrap/worker.py',
-                 'apps/web/package.json', 'apps/web/shell/main.tsx', 'apps/android/app/build.gradle.kts',
-                 'apps/android/app/src/main/AndroidManifest.xml', activity):
-        path = checkout / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.touch()
+    def add_files(*names):
+        for name in names:
+            path = checkout / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+
+    add_files('tests/C00/positive.py', 'tests/C00/negative.py', 'apps/web/package.json',
+              'apps/web/shell/main.tsx')
+    snapshot()
+    web_only = fixture(*preflight, '--offline', check=True)
+    assert 'PASS source files; PENDING server' in web_only.stdout
+    add_files('tests/N02/positive.py', 'tests/N02/negative.py', 'apps/android/app/build.gradle.kts',
+              'apps/android/app/src/main/AndroidManifest.xml', activity)
+    snapshot()
+    clients = fixture(*preflight, '--offline', check=True)
+    assert clients.stdout.count('PASS source files; PENDING server') == 2
+    assert fixture(*preflight).returncode != 0
+    add_files('tests/K03/positive.py', 'tests/K03/negative.py', 'server/bootstrap/__init__.py')
+    snapshot()
+    partial_server = fixture(*preflight, '--offline')
+    assert partial_server.returncode != 0 and 'BLOCKED server' in partial_server.stdout
+    add_files('server/bootstrap/worker.py')
     (checkout / 'server/bootstrap/pg_hba.conf').write_text('local all postgres trust\n')
     snapshot()
     offline = fixture(*preflight, '--offline', check=True)

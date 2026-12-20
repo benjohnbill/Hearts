@@ -106,17 +106,18 @@ def reported_checks(platform, evidence):
 
 
 def sources(revision):
-    tree = git('ls-tree', '-r', revision, '--', *SERVER, 'server/bootstrap/pg_hba.conf',
-               'apps/web', 'apps/android', 'tests/C00', 'tests/N02',
-               'tests/K03/positive.py', 'tests/K03/negative.py')
+    components = {'web': ('C00', 'apps/web', CLIENTS['web']),
+                  'android': ('N02', 'apps/android', CLIENTS['android']),
+                  'server': ('K03', 'server/bootstrap', SERVER)}
+    paths = [path for case, folder, _ in components.values() for path in (folder, f'tests/{case}')]
+    tree = git('ls-tree', '-r', revision, '--', *paths)
     entries = {entry.split('\t', 1)[1]: entry.startswith('100') for entry in tree.splitlines()}
     status = {}
-    for name, case in (('web', 'C00'), ('android', 'N02')):
-        if not any(path.startswith((f'apps/{name}/', f'tests/{case}/')) for path in entries):
+    for name, (case, folder, files) in components.items():
+        if not any(path.startswith((folder + '/', f'tests/{case}/')) for path in entries):
             status[name] = 'PENDING'
             continue
-        required = [*SERVER, *CLIENTS[name], *(f'tests/{owner}/{side}.py'
-                    for owner in (case, 'K03') for side in ('positive', 'negative'))]
+        required = (*files, f'tests/{case}/positive.py', f'tests/{case}/negative.py')
         status[name] = 'PASS' if all(entries.get(path) for path in required) else 'BLOCKED'
     # Absence of a known blocker is not evidence of a deployable configuration.
     status['deployment'] = 'UNVERIFIED'
@@ -165,8 +166,9 @@ def main(offline):
             failed = True
             continue
         result = trees[revision]
-        print(result[platform], 'source files;', result['deployment'], 'deployment')
-        failed |= result[platform] == 'BLOCKED' or (not offline and result[platform] != 'PASS')
+        print(result[platform], 'source files;', result['server'], 'server;', result['deployment'], 'deployment')
+        states = (result[platform], result['server'])
+        failed |= 'BLOCKED' in states or (not offline and 'PENDING' in states)
         if not offline:
             checks = reported_checks(platform, evidence)
             print(checks, 'reported synthetic checks; UNVERIFIED live use')
