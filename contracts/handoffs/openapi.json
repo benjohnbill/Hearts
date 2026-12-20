@@ -1,0 +1,160 @@
+{
+  "openapi": "3.1.1",
+  "info": {
+    "title": "Hearts handoffs",
+    "version": "1.1.0",
+    "description": "Internal v1 operations on the Hearts core envelope. Authenticate each session and recheck current authority, scope and revision on receipt. Ignore optional additions; reject unsupported required semantics. A receipt never authorizes an Action or establishes completion."
+  },
+  "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
+  "security": [{"session": []}],
+  "components": {"securitySchemes": {"session": {"type": "apiKey", "in": "header", "name": "X-Device-Session"}}},
+  "paths": {
+    "/v1/observations": {
+      "post": {
+        "operationId": "receiveH01",
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "schema.json#/$defs/H01"}}}},
+        "responses": {
+          "200": {
+            "description": "Contract received",
+            "content": {"application/json": {"schema": {"$ref": "../core/schema.json#/$defs/Receipt"}}}
+          },
+          "default": {
+            "description": "403 outside authority, 409 stale revision, 422 invalid contract",
+            "content": {"application/json": {"schema": {"$ref": "../core/schema.json#/$defs/Error"}}}
+          }
+        }
+      }
+    },
+    "/v1/evidence/requests": {
+      "post": {
+        "operationId": "receiveH02",
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "schema.json#/$defs/H02"}}}},
+        "responses": {
+          "200": {
+            "description": "Contract received",
+            "content": {"application/json": {"schema": {"$ref": "../core/schema.json#/$defs/Receipt"}}}
+          },
+          "default": {
+            "description": "403 outside authority, 409 stale revision, 422 invalid contract",
+            "content": {"application/json": {"schema": {"$ref": "../core/schema.json#/$defs/Error"}}}
+          }
+        }
+      }
+    },
+    "/v1/evidence/replies": {
+      "post": {
+        "operationId": "receiveH02Reply",
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "schema.json#/$defs/H02Reply"}}}},
+        "responses": {
+          "200": {
+            "description": "Contract received",
+            "content": {"application/json": {"schema": {"$ref": "../core/schema.json#/$defs/Receipt"}}}
+          },
+          "default": {
+            "description": "403 outside authority, 409 stale revision, 422 invalid contract",
+            "content": {"application/json": {"schema": {"$ref": "../core/schema.json#/$defs/Error"}}}
+          }
+        }
+      }
+    },
+    "/v1/plans": {
+      "post": {
+        "operationId": "receiveH05",
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "schema.json#/$defs/H05"}}}},
+        "responses": {
+          "200": {
+            "description": "Contract received",
+            "content": {"application/json": {"schema": {"$ref": "../core/schema.json#/$defs/Receipt"}}}
+          },
+          "default": {
+            "description": "403 outside authority, 409 stale revision, 422 invalid contract",
+            "content": {"application/json": {"schema": {"$ref": "../core/schema.json#/$defs/Error"}}}
+          }
+        }
+      }
+    },
+    "/v1/results": {
+      "post": {
+        "operationId": "receiveH08",
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "schema.json#/$defs/H08"}}}},
+        "responses": {
+          "200": {
+            "description": "Contract received",
+            "content": {"application/json": {"schema": {"$ref": "../core/schema.json#/$defs/Receipt"}}}
+          },
+          "default": {
+            "description": "403 outside authority, 409 stale revision, 422 invalid contract",
+            "content": {"application/json": {"schema": {"$ref": "../core/schema.json#/$defs/Error"}}}
+          }
+        }
+      }
+    },
+    "/v1/authority-changes": {
+      "post": {
+        "operationId": "receiveH09",
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "schema.json#/$defs/H09"}}}},
+        "responses": {
+          "200": {
+            "description": "Contract received",
+            "content": {"application/json": {"schema": {"$ref": "../core/schema.json#/$defs/Receipt"}}}
+          },
+          "default": {
+            "description": "403 outside authority, 409 stale revision, 422 invalid contract",
+            "content": {"application/json": {"schema": {"$ref": "../core/schema.json#/$defs/Error"}}}
+          }
+        }
+      }
+    },
+    "/v1/traces": {
+      "post": {
+        "operationId": "receiveH10",
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "schema.json#/$defs/H10"}}}},
+        "responses": {
+          "200": {
+            "description": "Contract received",
+            "content": {"application/json": {"schema": {"$ref": "../core/schema.json#/$defs/Receipt"}}}
+          },
+          "default": {
+            "description": "403 outside authority, 409 stale revision, 422 invalid contract",
+            "content": {"application/json": {"schema": {"$ref": "../core/schema.json#/$defs/Error"}}}
+          }
+        }
+      }
+    },
+    "/v1/desktop/observations": {
+      "post": {
+        "operationId": "receiveDesktopObservation",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"$ref": "schema.json#/$defs/DesktopObservation"}}}
+        },
+        "responses": {
+          "200": {
+            "description": "Contract received",
+            "content": {"application/json": {"schema": {"$ref": "../core/schema.json#/$defs/Receipt"}}}
+          },
+          "default": {
+            "description": "403 outside authority, 409 stale revision, 422 invalid contract",
+            "content": {"application/json": {"schema": {"$ref": "../core/schema.json#/$defs/Error"}}}
+          }
+        }
+      }
+    },
+    "/v1/deliveries": {
+      "post": {
+        "operationId": "receiveDelivery",
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "schema.json#/$defs/Delivery"}}}},
+        "responses": {
+          "200": {
+            "description": "Contract received",
+            "content": {"application/json": {"schema": {"$ref": "../core/schema.json#/$defs/Receipt"}}}
+          },
+          "default": {
+            "description": "403 outside authority, 409 stale revision, 422 invalid contract",
+            "content": {"application/json": {"schema": {"$ref": "../core/schema.json#/$defs/Error"}}}
+          }
+        }
+      }
+    }
+  }
+}
