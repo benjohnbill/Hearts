@@ -33,6 +33,151 @@
     "observed_at": "2027-01-11T11:01:00+09:00",
     "values": {"start": "2027-01-12T14:00:00+09:00", "end": "2027-01-12T15:00:00+09:00"}
   },
+  "mailRead": {
+    "contract_version": "1.2.0",
+    "required_extensions": ["source_fields.v1"],
+    "requester_id": "demo-user",
+    "owner_id": "demo-user",
+    "agent_id": "career",
+    "roles": ["owner"],
+    "device_session": "web-1",
+    "grant": {
+      "consent_version": 1,
+      "purpose": "compare",
+      "audience": "demo-user",
+      "channel": "app",
+      "allowed_fields": ["headers", "body"],
+      "destination": "control",
+      "valid_from": "2027-01-11T10:00:00+09:00",
+      "valid_until": "2027-01-12T10:00:00+09:00"
+    },
+    "account_id": "demo-personal",
+    "source_ref": "mail-2",
+    "source_revision": 2,
+    "handoff": "H01",
+    "delivery_id": "signal-1",
+    "kind": "update",
+    "occurred_at": "2027-01-11T11:00:00+09:00",
+    "received_at": "2027-01-11T11:01:00+09:00",
+    "read_id": "m1",
+    "consent_version": 1,
+    "fields_read": ["headers", "body"],
+    "coverage": "complete",
+    "gaps": [],
+    "correction_evidence": [],
+    "observed_at": "2027-01-11T11:01:00+09:00",
+    "values": {
+      "headers": {"invite": "demo-calendar/cal-42", "subject": "synthetic notice", "author_zone": "Asia/Seoul"},
+      "body": {"start": "2027-01-12T16:00:00+09:00", "end": "2027-01-12T17:00:00+09:00"}
+    }
+  },
+  "calendarRead": {
+    "contract_version": "1.2.0",
+    "required_extensions": ["source_fields.v1"],
+    "requester_id": "demo-user",
+    "owner_id": "demo-user",
+    "agent_id": "career",
+    "roles": ["owner"],
+    "device_session": "web-1",
+    "grant": {
+      "consent_version": 1,
+      "purpose": "compare",
+      "audience": "demo-user",
+      "channel": "app",
+      "allowed_fields": ["start", "end", "time_zone", "attendees", "attendees_complete", "recurrence"],
+      "destination": "control",
+      "valid_from": "2027-01-11T10:00:00+09:00",
+      "valid_until": "2027-01-12T10:00:00+09:00"
+    },
+    "account_id": "demo-personal",
+    "source_ref": "demo-calendar/cal-42",
+    "source_revision": 7,
+    "handoff": "H01",
+    "delivery_id": "signal-1",
+    "kind": "update",
+    "occurred_at": "2027-01-11T11:00:00+09:00",
+    "received_at": "2027-01-11T11:01:00+09:00",
+    "read_id": "e1",
+    "consent_version": 1,
+    "fields_read": ["start", "end", "time_zone", "attendees", "attendees_complete", "recurrence"],
+    "coverage": "occurrence",
+    "gaps": [],
+    "correction_evidence": [],
+    "observed_at": "2027-01-11T11:01:00+09:00",
+    "values": {
+      "start": "2027-01-12T14:00:00+09:00",
+      "end": "2027-01-12T15:00:00+09:00",
+      "time_zone": "Asia/Seoul",
+      "attendees": [],
+      "attendees_complete": true,
+      "recurrence": {}
+    }
+  },
+  "sourceReply": {
+    "contract_version": "1.2.0",
+    "required_extensions": [],
+    "requester_id": "demo-user",
+    "owner_id": "demo-user",
+    "agent_id": "career",
+    "roles": ["owner"],
+    "device_session": "web-1",
+    "grant": {
+      "consent_version": 1,
+      "purpose": "compare",
+      "audience": "demo-user",
+      "channel": "app",
+      "allowed_fields": ["headers", "body", "start", "end", "time_zone", "attendees", "attendees_complete", "recurrence"],
+      "destination": "control",
+      "valid_from": "2027-01-11T10:00:00+09:00",
+      "valid_until": "2027-01-12T10:00:00+09:00"
+    },
+    "handoff": "H02",
+    "direction": "reply",
+    "opportunity_id": "o42",
+    "target": {
+      "owner_id": "demo-user",
+      "account_id": "demo-personal",
+      "source_ref": "demo-calendar/cal-42",
+      "source_revision": 7
+    },
+    "valid_at": "2027-01-11T11:01:00+09:00",
+    "known_at": "2027-01-11T11:01:00+09:00",
+    "required_read_ids": ["m1", "e1"],
+    "applied_read_ids": ["m1", "e1"],
+    "claims": [
+      {
+        "speaker": "issuer",
+        "kind": "announcement",
+        "provenance": {"owner_id": "demo-user", "account_id": "demo-personal", "source_ref": "mail-2", "source_revision": 2},
+        "values": {
+          "headers": {"invite": "demo-calendar/cal-42", "subject": "synthetic notice", "author_zone": "Asia/Seoul"},
+          "body": {"start": "2027-01-12T16:00:00+09:00"}
+        }
+      }
+    ],
+    "observed_states": [
+      {
+        "owner_id": "demo-user",
+        "account_id": "demo-personal",
+        "source_ref": "demo-calendar/cal-42",
+        "source_revision": 7,
+        "read_id": "e1",
+        "observed_at": "2027-01-11T11:01:00+09:00",
+        "values": {
+          "start": "2027-01-12T14:00:00+09:00",
+          "end": "2027-01-12T15:00:00+09:00",
+          "time_zone": "Asia/Seoul",
+          "attendees": [],
+          "attendees_complete": true,
+          "recurrence": null
+        }
+      }
+    ],
+    "evidence_ids": ["mail-reference", "event-reference"],
+    "conflicts": [],
+    "unknowns": [],
+    "valid_until": "2027-01-11T11:05:00+09:00"
+  },
   "H02": {
     "contract_version": "1.1.0",
     "required_extensions": [],

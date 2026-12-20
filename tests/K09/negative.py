@@ -3,7 +3,7 @@ from pathlib import Path
 
 from jsonschema import ValidationError
 
-from contracts import handoffs
+from contracts import core, handoffs
 from wire import Receiver, read_v1, responses_checked, routes, send
 
 rejected = json.loads(Path('contracts/handoffs/rejected.json').read_text())
@@ -221,6 +221,90 @@ with Receiver(forwarded.append) as api:
                      dict(values=dict(state['values'], start='2027-01-12T17:00:00+09:00'))):
         changed = dict(result, observation=dict(state, optional_hint=True, **mismatch))
         send(api, 'H08', handoffs.encode('H08', changed), 403)
+    assert not forwarded
+
+mail = accepted['mailRead']
+with Receiver() as api:
+    for invalid in (dict(mail, contract_version='1.1.0'), dict(mail, required_extensions=[]),
+                    dict(mail, required_extensions=['source_fields.v1', 'unknown']),
+                    dict(mail, required_extensions=['unknown']), rejected['mailRead']):
+        send(api, 'H01', json.dumps(invalid).encode(), 422)
+        must_block('H01', invalid)
+    assert not api.accepted
+try:
+    read_v1(handoffs.encode('H01', mail))
+except ValueError as exc:
+    assert str(exc) == 'unsupported semantics'
+else:
+    raise AssertionError('old clients must refuse new read semantics')
+
+with Receiver(forwarded.append) as api:
+    for allowed, values in [
+        (['headers'], mail['values']),
+        (['headers.author_zone'], {'headers': mail['values']['headers']}),
+        (['body.start'], {'body': 'raw text'}),
+        (['body.start'], {'body': dict(mail['values']['body'], corrects='earlier')}),
+        (['headers'], {'headers': {'author_zone': 'Asia/Seoul', 'body': 'marker'}}),
+        (['headers'], {'headers': {'author_zone': 'Unknown/Zone'}}),
+        (['body'], {'body': {'corrects': 'earlier'}}),
+    ]:
+        invalid = dict(mail, grant=dict(mail['grant'], allowed_fields=allowed),
+                       fields_read=list(values), values=values)
+        send(api, 'H01', json.dumps(invalid).encode(), 422)
+        must_block('H01', invalid)
+    send(api, 'H01', handoffs.encode('H01', dict(mail, source_ref='restricted-mail')), 403)
+    assert not forwarded
+
+calendar = accepted['calendarRead']
+with Receiver(forwarded.append) as api:
+    for change in (dict(attendees=[{}]), dict(attendees=['guest', 'guest']), dict(attendees=['']),
+                   dict(attendees_complete='true'), dict(time_zone='Unknown/Zone'),
+                   dict(recurrence={'series_id': 'series', 'original_start': '2027-01-12'}),
+                   dict(recurrence={'series_id': 'series', 'original_start': calendar['values']['start'],
+                                    'body': 'marker'})):
+        bad = dict(calendar, values=dict(calendar['values'], **change))
+        send(api, 'H01', json.dumps(bad).encode(), 422)
+        must_block('H01', bad)
+    for bad in (rejected['calendarRead'], dict(calendar, required_extensions=[]),
+                dict(calendar, fields_read=['start', 'end'])):
+        send(api, 'H01', json.dumps(bad).encode(), 422)
+    assert not forwarded
+
+source_reply = accepted['sourceReply']
+with Receiver(forwarded.append) as api:
+    for bad in (rejected['sourceReply'], dict(source_reply, required_extensions=['unknown']),
+                dict(source_reply, grant=dict(source_reply['grant'], allowed_fields=['headers']))):
+        send(api, 'H02Reply', json.dumps(bad).encode(), 422)
+        must_block('H02Reply', bad)
+    claim = source_reply['claims'][0]
+    swapped = dict(claim, provenance=source_reply['target'])
+    send(api, 'H02Reply', handoffs.encode('H02Reply', dict(source_reply, claims=[swapped])), 403)
+    legacy = accepted['H02Reply']['claims'][0]
+    forbidden = dict(legacy, provenance=dict(legacy['provenance'], source_ref='restricted-mail'))
+    send(api, 'H02Reply', handoffs.encode('H02Reply', dict(source_reply, claims=[forbidden])), 403)
+    malformed = dict(legacy, values={'start': {'body': 'marker'}})
+    send(api, 'H02Reply', json.dumps(dict(source_reply, claims=[malformed])).encode(), 422)
+    assert not forwarded
+try:
+    read_v1(handoffs.encode('H02Reply', source_reply))
+except ValueError as exc:
+    assert str(exc) == 'unsupported semantics'
+else:
+    raise AssertionError('old clients must refuse new evidence semantics')
+
+with Receiver(forwarded.append) as api:
+    for values in ({'headers': {'subject': 'hidden'}}, {'body': mail['values']['body']}):
+        invalid = dict(source_reply, grant=dict(mail['grant'], allowed_fields=['headers.author_zone']),
+                       claims=[dict(claim, values=values)], observed_states=[])
+        send(api, 'H02Reply', json.dumps(invalid).encode(), 422)
+        must_block('H02Reply', invalid)
+    for row in (mail, calendar, source_reply):
+        try:
+            core.validate('Envelope', row)
+        except ValidationError:
+            pass
+        else:
+            raise AssertionError('unaware receiver accepted new required semantics')
     assert not forwarded
 
 print('Synthetic denials: scope', responses_checked[403], 'contract', responses_checked[422])
