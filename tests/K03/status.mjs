@@ -27,4 +27,6 @@ await exercise(async (page, origin) => {
     const conflict = await page.request.get(target, {headers: {'X-Device-Session': credential}});
     assert.equal(conflict.status(), 403);
   }
+  assert.equal(body.state_revision, 4);
+  console.log(`Status proof: ${status} -> ${both.status()}; revision ${body.state_revision}; needs-proof`);
 });

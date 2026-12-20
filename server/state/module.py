@@ -1,20 +1,17 @@
 """K01 progress reads stay on the control process; no worker or provider call."""
 from datetime import datetime
-from typing import Annotated
 
-from fastapi import APIRouter, Cookie, Header
+from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
+from contracts.core import session_credentials
 from server.state import now
-
-Session = Annotated[str | None, Header(alias='X-Device-Session')]
-WebSession = Annotated[str | None, Cookie(alias='hearts_session')]
 
 
 def register(registry):
     router = APIRouter(prefix='/v1/tasks/{task_id}/steps/{step_id}')
 
-    def read(task_id, step_id, session, cookie, *, history):
+    def read(task_id, step_id, headers, *, history):
         # The policy resolves current access from the session, not from stored progress.
         policy = registry.policies.get('progress')
         try:
@@ -22,9 +19,7 @@ def register(registry):
             if resolver is None or policy is None:
                 raise PermissionError
             device = None
-            for credential in (session, cookie):
-                if credential is None:
-                    continue
+            for credential in session_credentials(headers.getlist('x-device-session'), headers.getlist('cookie')):
                 resolved = resolver(credential) if credential else None
                 if not resolved or resolved == credential or (device is not None and resolved != device):
                     raise PermissionError
@@ -45,11 +40,11 @@ def register(registry):
             return JSONResponse({'code': 'not_permitted'}, status_code=403)
 
     @router.get('')
-    def current(task_id: str, step_id: str, session: Session = None, cookie: WebSession = None):
-        return read(task_id, step_id, session, cookie, history=False)
+    def current(task_id: str, step_id: str, request: Request):
+        return read(task_id, step_id, request.headers, history=False)
 
     @router.get('/history')
-    def progress_history(task_id: str, step_id: str, session: Session = None, cookie: WebSession = None):
-        return read(task_id, step_id, session, cookie, history=True)
+    def progress_history(task_id: str, step_id: str, request: Request):
+        return read(task_id, step_id, request.headers, history=True)
 
     registry.routers.append(router)
