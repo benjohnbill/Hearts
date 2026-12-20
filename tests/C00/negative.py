@@ -1,6 +1,22 @@
+from copy import deepcopy
 from pathlib import Path
 
 from browser import ClientAPI, authority, browser, examples, now
+
+with ClientAPI(now, authority) as api:
+    api.publish(examples['corrected'])
+    browser(Path(__file__).with_name('closed.mjs'), api)
+    assert [r.response_id for r in api.requests if r.method == 'POST'] == [examples['H04']['response_id']]
+    assert any(r.method == 'GET' and r.status == 409 for r in api.requests)
+    print('Keyboard focus restored on conflict; one independent rejection only')
+
+with ClientAPI(now, authority) as api:
+    corrected = deepcopy(examples['corrected'])
+    corrected['change']['time_zone'] = 'America/New_York'
+    api.publish(corrected)
+    browser(Path(__file__).with_name('invalid-time.mjs'), api)
+    assert all(r.method == 'GET' for r in api.requests)
+    print('Skipped and repeated local times: neither submitted')
 
 with ClientAPI(now, authority) as api:
     api.publish(examples['H07'])

@@ -25,6 +25,7 @@ export function Router({home: Home}: {home: ComponentType}) {
     document.title = (current?.label ?? '찾을 수 없는 화면') + ' · Hearts';
   }, [current?.label]);
   return <>
+    {import.meta.env.MODE === 'synthetic' && <aside className="simulation">합성 예제 · 실제 요청이나 변경이 아니에요.</aside>}
     <header><strong>Hearts</strong>
       <nav aria-label="주요 화면">{pages.map(item =>
         <a key={item.path} href={'#' + item.path} aria-current={path === item.path ? 'page' : undefined}>

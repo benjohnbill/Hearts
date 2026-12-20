@@ -8,6 +8,9 @@ await exercise(async (page, origin) => {
   await page.getByText('결과 확인 중', {exact: true}).waitFor();
   await page.getByText('요청 전송', {exact: true}).waitFor();
   await page.getByText(/11:05/).waitFor();
+  const simulation = page.getByText(/합성 예제.*실제.*아니/);
+  await simulation.waitFor();
+  await page.screenshot({path: process.env.HEARTS_FIXTURE + '/status.png'});
   await page.getByRole('link', {name: '결정할 일'}).press('Enter');
   const row = page.getByRole('button', {name: /종료 시각 확인 필요/});
   await row.press('Enter');
@@ -20,22 +23,26 @@ await exercise(async (page, origin) => {
   }
   assert.doesNotMatch(text, /18:00|16:00/);
   assert.ok((await row.boundingBox()).x < (await detail.boundingBox()).x);
+  assert.ok(await simulation.isVisible());
   await page.screenshot({path: process.env.HEARTS_FIXTURE + '/desktop.png'});
 
   await page.setViewportSize({width: 375, height: 812});
   await page.reload();
   await row.waitFor();
   assert.ok(await detail.isHidden());
+  assert.ok(await simulation.isVisible());
+  await page.screenshot({path: process.env.HEARTS_FIXTURE + '/narrow-list.png'});
   await row.press('Enter');
   await detail.waitFor();
   assert.ok(await row.isHidden());
+  assert.ok(await simulation.isVisible());
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await page.screenshot({path: process.env.HEARTS_FIXTURE + '/narrow.png', fullPage: true});
   await page.getByRole('button', {name: '목록으로'}).press('Enter');
   await row.waitFor();
   assert.ok(await row.evaluate(element => document.activeElement === element));
   await row.press('Enter');
-  const end = page.getByLabel('종료 시각은 언제인가요?');
+  const end = page.getByLabel('종료 시각은 언제인가요? Asia/Seoul', {exact: true});
   assert.equal(await end.inputValue(), '');
   await end.fill('2027-01-12T17:35');
   // Native date/time fields have separate keyboard stops.

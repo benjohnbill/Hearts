@@ -12,6 +12,7 @@ body { margin: 0; word-break: keep-all; overflow-wrap: break-word; }
 button, input { font: inherit; color: inherit; }
 button, a { cursor: pointer; min-height: 44px; }
 :focus-visible { outline: 3px solid #3157c1; outline-offset: 2px; }
+.simulation { background: #fff1d7; color: #683900; text-align: center; padding: .35rem .8rem; font-size: .9rem; }
 header, main { max-width: 1200px; margin-inline: auto; }
 header { display: flex; align-items: center; gap: 3rem; padding: 0 2rem; border-bottom: 1px solid var(--line); }
 header strong { color: var(--accent); font-size: 1.45rem; letter-spacing: -.045em; }

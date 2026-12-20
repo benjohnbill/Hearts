@@ -25,7 +25,7 @@ def build():
     shutil.copytree(core, root / core, dirs_exist_ok=True)
     if not (web / 'node_modules').exists():
         subprocess.run(['npm', 'ci', '--ignore-scripts', '--no-audit', '--no-fund'], cwd=web, check=True)
-    subprocess.run(['npm', 'run', 'build'], cwd=web, check=True)
+    subprocess.run(['npm', 'run', 'build', '--', '--mode', 'synthetic'], cwd=web, check=True)
     shutil.copy('tests/C00/browser.mjs', web)
     return web
 

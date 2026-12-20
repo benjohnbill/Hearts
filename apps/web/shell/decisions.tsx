@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState} from 'react';
+import {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {correctEnd, proposal, type Proposal} from './client';
 
 const ids = [...new Set(new URLSearchParams(location.search).getAll('proposal'))];
@@ -42,8 +42,21 @@ function Correction({item}: {item: Proposal}) {
   if (received) return <p role="status">수정 요청을 받았어요. 새 변경안을 확인한 뒤 다시 승인해 주세요.</p>;
   return <form onSubmit={async event => {
     event.preventDefault();
-    const local = new FormData(event.currentTarget).get('end');
-    const end = local + ':00' + start.match(/Z|[+-]\d\d:\d\d$/)?.[0];
+    const local = new FormData(event.currentTarget).get('end') as string;
+    if (typeof Temporal === 'undefined') {
+      setError('이 브라우저에서는 일정 시간대를 확인할 수 없어요.');
+      return;
+    }
+    let end: string;
+    try {
+      end = Temporal.PlainDateTime.from(local)
+        .toZonedDateTime(item.change.time_zone, {disambiguation: 'reject'})
+        .toString({timeZoneName: 'never', smallestUnit: 'second'});
+    } catch (error) {
+      if (!(error instanceof RangeError)) throw error;
+      setError('이 시간대에 존재하지 않거나 두 번 오는 시각이에요. 다른 시각을 입력해 주세요.');
+      return;
+    }
     if (Date.parse(end) <= Date.parse(start)) {
       setError('시작 시각보다 늦은 종료 시각을 입력해 주세요.');
       return;
@@ -58,7 +71,7 @@ function Correction({item}: {item: Proposal}) {
       setSending(false);
     }
   }}>
-    <label htmlFor="end">{item.questions?.[0]}</label>
+    <label htmlFor="end">{item.questions?.[0]} <span>{item.change.time_zone}</span></label>
     <input required id="end" name="end" type="datetime-local" disabled={sending} />
     <button disabled={sending}>수정 요청</button>
     {error && <p role="alert">{error}</p>}
@@ -91,7 +104,10 @@ export function Decisions() {
   const [items, setItems] = useState<Record<string, Proposal | string>>({});
   const [selected, select] = useState(ids[0]);
   const [opened, setOpened] = useState(false);
-  const row = useRef<HTMLButtonElement>(null);
+  const row = useRef<HTMLElement | null>(null);
+  function captureRow(element: HTMLElement | null) {
+    row.current = element;
+  }
   const focus = useRef(false);
   function refresh(id: string) {
     const save = (result: Proposal | string) => setItems(previous => ({...previous, [id]: result}));
@@ -100,7 +116,7 @@ export function Decisions() {
   useEffect(() => ids.forEach(refresh), []);
   const current = items[selected];
   const detail = opened && current && typeof current !== 'string';
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!focus.current || !current) return;
     focus.current = false;
     if (detail) document.getElementById('title')?.focus();
@@ -112,9 +128,10 @@ export function Decisions() {
       {!ids.length && <p>검토할 항목의 링크를 열어 주세요.</p>}
       {ids.map(id => {
         const item = items[id];
-        if (typeof item === 'string') return <p role="alert" key={id}>{item}</p>;
+        const ref = selected === id ? captureRow : undefined;
+        if (typeof item === 'string') return <p role="alert" key={id} ref={ref} tabIndex={-1}>{item}</p>;
         if (!item) return <p key={id} role="status">확인 중…</p>;
-        return <button key={id} ref={selected === id ? row : null} aria-current={selected === id} onClick={() => {
+        return <button key={id} ref={ref} aria-current={selected === id} onClick={() => {
           focus.current = true;
           select(id);
           setOpened(true);
