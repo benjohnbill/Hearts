@@ -1,0 +1,3 @@
+#!/bin/sh
+# Opt in for one commit: git -c core.hooksPath=tests/runner commit ...
+exec python3 -IB tests/runner/run.py staged

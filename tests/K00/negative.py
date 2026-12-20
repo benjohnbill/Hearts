@@ -1,0 +1,119 @@
+"""Exercise public commands in a disposable Git checkout, never the caller's index."""
+import json
+import os
+import shutil
+import subprocess
+from pathlib import Path
+
+root = Path(os.environ['HEARTS_FIXTURE'])
+assert not list(root.iterdir())
+
+
+def run(*args, **kwargs):
+    return subprocess.run(args, cwd=root, capture_output=True, text=True, **kwargs)
+
+
+def git(*args):
+    return run('git', *args, check=True).stdout.strip()
+
+
+def source(*args):
+    return subprocess.check_output(['git', *args], text=True).strip()
+
+
+git('init', '-q', '-b', 'work/K00')
+objects = source('rev-parse', '--path-format=absolute', '--git-path', 'objects')
+(root / '.git/objects/info/alternates').write_text(objects + '\n')
+git('update-ref', 'HEAD', source('rev-parse', 'HEAD'))
+git('read-tree', 'HEAD')
+git('checkout-index', '--all')
+for name in ['Makefile', 'compose.yaml']:
+    shutil.copy(name, root)
+shutil.copytree('tests/runner', root / 'tests/runner', dirs_exist_ok=True)
+cases = root / 'tests/K00'
+cases.mkdir(exist_ok=True)
+(cases / 'positive.py').write_text("print('private-example')\n")
+negative = cases / 'negative.py'
+negative.unlink(missing_ok=True)
+command = ['make', '--no-print-directory', 'case', 'ID=K00']
+missing = run(*command)
+assert missing.returncode != 0 and 'missing' in missing.stderr
+
+
+def evidence(result):
+    assert 'private-example' not in result.stdout + result.stderr
+    path = Path(result.stdout.strip().removeprefix('evidence: '))
+    assert path.is_absolute() and not path.is_relative_to(root)
+    report = path.read_text()
+    assert 'private-example' not in report
+    data = json.loads(report)
+    assert data['tools']['python'] == source_version
+    assert set(data['tools']) == {'git', 'make', 'python', 'docker', 'compose'}
+    assert data['revision'] == source('rev-parse', 'HEAD')
+    assert data['inputs']['clock'] == '2027-01-11T10:10:00+09:00'
+    return data['results']
+
+
+source_version = subprocess.check_output(['python3', '--version'], text=True).split()[1]
+negative.write_text("raise SystemExit('private-example')\n")
+failed = run(*command)
+assert failed.returncode != 0
+assert evidence(failed) == {'positive': 0, 'negative': 1}
+
+negative.write_text("print('private-example')\n")
+permitted = root / 'contracts/ext/K00/sample.json'
+permitted.parent.mkdir(parents=True, exist_ok=True)
+permitted.write_text('{}')
+assert evidence(run(*command, check=True)) == {'positive': 0, 'negative': 0}
+forbidden = root / 'contracts/ext/K000'
+forbidden.mkdir()
+(forbidden / 'sample.json').write_text('{}')
+violation = run(*command)
+assert violation.returncode != 0 and 'undeclared' in violation.stderr
+shutil.rmtree(forbidden)
+assert not git('remote')
+
+marker = 'synthetic-sensitive-marker'
+permitted.write_text(json.dumps({'api_key': marker}))
+blocked = run(*command)
+assert blocked.returncode != 0 and 'secret' in blocked.stderr
+assert marker not in blocked.stdout + blocked.stderr
+permitted.write_text('{}')
+
+check = ['make', '--no-print-directory', 'check']
+run(*check, check=True)
+negative.write_text('if :\n')
+invalid = run(*check)
+assert invalid.returncode != 0 and 'syntax' in invalid.stderr
+negative.write_text("print('private-example')\n")
+
+hook = ['git', '-c', 'core.hooksPath=tests/runner', 'hook', 'run', 'pre-commit']
+git('update-index', '--add', '--', str(permitted.relative_to(root)))
+run(*hook, check=True)
+permitted.write_text(json.dumps({'api_key': marker}))
+git('update-index', '--', str(permitted.relative_to(root)))
+permitted.write_text('{}')
+rejected = run(*hook)
+assert rejected.returncode != 0 and 'secret' in rejected.stderr
+assert marker not in rejected.stdout + rejected.stderr
+
+git('update-index', '--', str(permitted.relative_to(root)))
+negative.write_text("from pathlib import Path\nPath('undeclared-output').touch()\n")
+escaped = run(*command)
+assert escaped.returncode != 0 and 'undeclared' in escaped.stderr
+(root / 'undeclared-output').unlink()
+
+negative.write_text("print('API_' + 'KEY=' + 'synthetic-sensitive-marker')\n")
+leak = run(*command)
+assert leak.returncode != 0 and 'secret' in leak.stderr
+assert marker not in leak.stdout + leak.stderr
+
+negative.write_text(
+    "import os\nfrom pathlib import Path\n"
+    "assert 'SYNTHETIC_MARKER' not in os.environ\n"
+    "assert not list(Path(os.environ['HEARTS_FIXTURE']).iterdir())\n"
+    "for name in ('GRADLE_USER_HOME', 'npm_config_cache'):\n"
+    "    assert Path(os.environ[name]).is_relative_to(os.environ['HOME'])\n"
+    f"assert os.environ['COMPOSE_PROJECT_NAME'] != {os.environ['COMPOSE_PROJECT_NAME']!r}\n"
+)
+run(*command, env={**os.environ, 'SYNTHETIC_MARKER': marker}, check=True)

@@ -1,0 +1,171 @@
+import hashlib
+import json
+import os
+import platform
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+
+# Reject credential files and common literal assignments, never echo a match.
+CREDENTIAL = re.compile(
+    rb'-----BEGIN [\w ]*PRIVATE KEY-----|(?:AKIA|ASIA)[A-Z0-9]{16}|'
+    rb'\b(?:gh[pousr]_|github_pat_|sk-)[\w-]{12,}|Bearer\s+[\w.~-]{10,}|'
+    rb'''(?:api[_-]?key|access[_-]?key(?:_id)?|token|secret|password)["']?\s*[:=]\s*'''
+    rb'''(?:["'][\w./+~-]{4,}["']|[\w./+~-]{10,}(?=\s|$))''',
+    re.I,
+)
+
+
+def tools(env):
+    versions = {'python': platform.python_version()}
+    commands = {
+        'make': ['make', '--version'],
+        'git': ['git', '--version'],
+        'docker': ['docker', '--version'],
+        'compose': ['docker', 'compose', 'version', '--short'],
+    }
+    for name, command in commands.items():
+        raw = subprocess.check_output(command, env=env, text=True)
+        versions[name] = re.search(r'\d+\.\d+\.\d+', raw)[0]
+    if versions != json.loads(Path('tests/runner/tools.lock.json').read_text()):
+        sys.exit('runtime mismatch: see tests/runner/tools.lock.json')
+    return versions
+
+
+def git(*args):
+    return subprocess.check_output(['git', *args])
+
+
+def changed(*args):
+    return {Path(os.fsdecode(name)) for name in git(*args, '-z').split(b'\0') if name}
+
+
+def boundaries(owner):
+    if owner not in items:
+        sys.exit('undeclared work item')
+    allowed = {Path(name) for name in items[owner]['paths']}
+    allowed.update((Path('tests', owner), Path('contracts/ext', owner)))
+    return allowed
+
+
+plan = json.loads(git('show', 'HEAD:docs/implementation/dependencies.json'))
+items = {item['id']: item for item in plan['items']}
+case = os.environ.get('ID', '')
+branch = git('rev-parse', '--abbrev-ref', 'HEAD').decode().strip()
+owner = branch.removeprefix('work/') if branch.startswith('work/') else case
+staged = sys.argv[1] == 'staged'
+
+
+def audit():
+    if staged:
+        paths = changed('diff', '--cached', '--no-renames', '--name-only', 'HEAD')
+    else:
+        paths = changed('diff', '--no-renames', '--name-only', 'HEAD')
+        paths.update(changed('ls-files', '--others', '--exclude-standard'))
+    if paths:
+        allowed = boundaries(owner)
+        for path in paths:
+            if not allowed.intersection(path.parents) and path not in allowed:
+                sys.exit('undeclared path')
+
+    inputs = paths.copy()
+    if not staged:
+        inputs.update(Path('tests/runner').glob('*.py'))
+        if case in items:
+            inputs.update(Path('tests', case).glob('*.py'))
+    for path in inputs:
+        if staged:
+            entry = git('ls-files', '--stage', '--', path)
+            if not entry:
+                continue
+            if not entry.startswith(b'100'):
+                sys.exit('undeclared file type')
+            data = git('show', f':{path}')
+        else:
+            if path.resolve() != Path.cwd() / path:
+                sys.exit('undeclared symlink')
+            if not path.is_file():
+                continue
+            data = path.read_bytes()
+        if path.name.startswith('.env') or CREDENTIAL.search(data):
+            sys.exit('possible secret in input')
+        try:
+            if path.suffix == '.py':
+                compile(data, str(path), 'exec')
+            if path.suffix == '.json':
+                json.loads(data)
+        except (SyntaxError, ValueError):
+            sys.exit('invalid syntax in Python or JSON input')
+    return bool(paths)
+
+
+dirty = audit()
+if staged:
+    sys.exit(0)
+scripts = [Path('tests', case, name + '.py') for name in ('positive', 'negative')]
+if sys.argv[1] == 'case' and (case not in items or not all(script.is_file() for script in scripts)):
+    sys.exit('missing case: both positive.py and negative.py are required')
+
+if Path(tempfile.gettempdir()).resolve().is_relative_to(Path.cwd()):
+    sys.exit('temporary storage must be outside the checkout')
+with tempfile.TemporaryDirectory() as tmp:
+    home = Path(tmp)
+    plugin = Path.home() / '.docker/cli-plugins/docker-compose'
+    if plugin.is_file():
+        target = home / '.docker/cli-plugins/docker-compose'
+        target.parent.mkdir(parents=True)
+        target.symlink_to(plugin)
+    flags = os.environ['HEARTS_COMPOSE_FLAGS'].split()
+    project = hashlib.sha256(os.fsencode(Path.cwd())).hexdigest()[:16]
+    env = {
+        **{key: os.environ[key] for key in ('JAVA_HOME', 'ANDROID_HOME', 'ANDROID_SDK_ROOT') if key in os.environ},
+        'HEARTS_HOST': '127.0.0.1',
+        'HEARTS_PORT': '0',
+        'COMPOSE_PROJECT_NAME': 'hearts-' + project,
+        'COMPOSE_DISABLE_ENV_FILE': '1',
+        'COMPOSE_FILE': os.pathsep.join(str(Path(name).absolute()) for name in flags[1::2]),
+        'PYTHONDONTWRITEBYTECODE': '1',
+        'PATH': os.environ['PATH'],
+        'HOME': tmp,
+        'TMPDIR': tmp,
+        'GRADLE_USER_HOME': str(home / '.gradle'),
+        'ANDROID_USER_HOME': str(home / '.android'),
+        'JAVA_TOOL_OPTIONS': f'-Duser.home={tmp}',
+        'npm_config_cache': str(home / '.npm'),
+        'PYTHONPATH': str(Path.cwd()),
+        'HEARTS_NOW': '2027-01-11T10:10:00+09:00',
+    }
+    versions = tools(env)
+    config = subprocess.run(['docker', 'compose', *flags, 'config', '--quiet'], env=env, capture_output=True)
+    if config.returncode:
+        sys.exit('Compose configuration failed')
+    if sys.argv[1] == 'check':
+        sys.exit(0)
+    output = Path(tempfile.mkdtemp(prefix='hearts-'))
+    revision = git('rev-parse', 'HEAD').decode().strip()
+    results = {}
+    for script in scripts:
+        env['HEARTS_FIXTURE'] = tempfile.mkdtemp(dir=tmp)
+        with (output / f'{script.stem}.private.log').open('w+b') as log:
+            run = subprocess.run([sys.executable, '-B', script], env=env, stdout=log, stderr=log)
+            log.seek(0)
+            if any(CREDENTIAL.search(line) for line in log):
+                log.truncate(0)
+                sys.exit('possible secret in case output')
+        results[script.stem] = run.returncode
+        audit()
+    report = {
+        'revision': revision,
+        'dirty': dirty,
+        'platform': platform.system(),
+        'tools': versions,
+        'inputs': {'id': case, 'clock': env['HEARTS_NOW'], 'mode': 'synthetic'},
+        'results': results,
+    }
+    path = output / 'evidence.json'
+    path.write_text(json.dumps(report, indent=2) + '\n')
+    print('evidence:', path)
+    sys.exit(int(any(results.values())))
