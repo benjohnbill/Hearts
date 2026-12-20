@@ -13,6 +13,7 @@ class Phone(Loopback):
     """Independent HTTP observation of payloads and visible alerts, not the queue."""
     def __init__(self):
         self.received = []
+        self.withdrawals = []
         self.visible = set()
         self.suppressed = set()
         self.outcome = 'accepted'
@@ -26,6 +27,7 @@ class Phone(Loopback):
                 self.visible.add(target)
             return 200, {'outcome': self.outcome}
         if action == 'withdraw':
+            self.withdrawals.append(target)
             if target in self.visible:
                 self.visible.remove(target)
                 self.suppressed.add(target)
@@ -157,6 +159,44 @@ class Delivery(DeliveryCase):
         with restarted.database.transaction(SCOPE) as tx:
             self.assertNotIn(self.key, restarted.outbox.pending_withdrawals(tx))
         self.assertFalse(self.phone.visible)
+        self.assertEqual(len(self.phone.received), 1)
+
+    def test_terminal_suppression_survives_sender_exit_after_forwarding(self):
+        import subprocess
+        import sys
+
+        self.enqueue(self.record)
+        crashed = subprocess.run([sys.executable, '-c', '''
+import json
+import os
+import sys
+from tests.K10.delivery import Phone, SCOPE, authority, discover
+
+class Interrupted(Phone):
+    def send(self, device, wake):
+        super().send(device, wake)
+        os._exit(75)
+
+phone = Interrupted()
+phone.url = sys.argv[1]
+record = json.loads(sys.argv[2])
+registry = discover()
+registry.push_transports['phone'] = phone
+registry.policies['delivery'] = lambda tx, key: (record, authority, ())
+registry.outbox.send(SCOPE, record['delivery_id'])
+''', self.phone.url, json.dumps(self.record)])
+        self.assertEqual(crashed.returncode, 75)
+        self.assertTrue(self.phone.visible)
+        self.box.withdraw(SCOPE, self.key)
+        self.assertFalse(self.phone.visible)
+
+        restarted = discover()
+        restarted.push_transports['phone'] = self.phone
+        with restarted.database.transaction(SCOPE) as tx:
+            self.assertNotIn(self.key, restarted.outbox.pending_withdrawals(tx))
+            self.assertNotIn(self.key, restarted.outbox.pending(tx))
+        restarted.outbox.withdraw(SCOPE, self.key)
+        self.assertEqual(len(self.phone.withdrawals), 1)
         self.assertEqual(len(self.phone.received), 1)
 
     def test_withdrawal_survives_process_exit_after_commit(self):

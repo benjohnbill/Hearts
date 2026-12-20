@@ -122,8 +122,8 @@ class Outbox:
         if outcome is None or removed:
             return
         result = self.registry.push_transports[name].withdraw(device, {'reference': reference})
-        # Neither transport acceptance nor a removal acknowledgement rules out late display.
-        if not in_flight and (outcome == 'confirmed_failure' or result == 'suppressed'):
+        # Terminal suppression rules out late display even if the sender died in flight.
+        if result == 'suppressed' or (not in_flight and outcome == 'confirmed_failure'):
             with self.registry.database.transaction(scope) as tx:
                 tx.connection.execute('UPDATE prevention.delivery SET removed = true WHERE delivery_id = %s',
                                       (delivery_id,))
