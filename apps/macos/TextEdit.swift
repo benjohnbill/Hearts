@@ -3,7 +3,7 @@ import ApplicationServices
 import Carbon.HIToolbox
 
 // TextEdit has a local login session, not a switchable mail account. Never
-// enumerate running apps, windows or controls, or follow focus into a new one.
+// enumerate windows or their contents, or follow focus into a new one.
 enum TextEdit {
     private static func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
         var result: CFTypeRef?
@@ -27,15 +27,38 @@ enum TextEdit {
         return app
     }
 
-    // AXTextArea is shared with plain text. Bind the selected document URL
-    // too; an unknown or unsaved format does not authorize a body read.
+    // TextEdit can show RTF directives as plain text even for an .rtf URL.
+    // Only the formatted editor offers Format > Make Plain Text. Inspect
+    // command metadata without opening a menu or invoking a command.
+    private static func formatCommands(_ process: AXUIElement) -> [String]? {
+        guard let bar = element(process, kAXMenuBarAttribute),
+              let menus = attribute(bar, kAXChildrenAttribute) as? [AXUIElement],
+              let format = menus.first(where: {
+                  guard let title = attribute($0, kAXTitleAttribute) as? String else { return false }
+                  return title == "Format" || title == "포맷"
+              }),
+              let children = attribute(format, kAXChildrenAttribute) as? [AXUIElement],
+              let menu = children.first, let items = attribute(menu, kAXChildrenAttribute) as? [AXUIElement]
+        else { return nil }
+        return items.compactMap { item in
+            guard attribute(item, kAXEnabledAttribute) as? Bool == true else { return nil }
+            return attribute(item, kAXTitleAttribute) as? String
+        }
+    }
+
+    private static func formatted(_ commands: [String]?) -> Bool {
+        guard let commands else { return false }
+        return commands.contains { $0 == "Make Plain Text" || $0 == "일반 텍스트 만들기" }
+            && !commands.contains { $0 == "Make Rich Text" || $0 == "리치 텍스트 만들기" }
+    }
     static func draft(scope: DraftScope, document: @escaping () -> String?,
-                      current: @escaping () -> DraftScope?,
+                      formatCommands: @escaping () -> [String]?, current: @escaping () -> DraftScope?,
                       read: @escaping (DraftScope) -> NSAttributedString?) -> DraftObserver? {
         guard current() == scope, let selected = document(), let url = URL(string: selected),
-              url.isFileURL, ["rtf", "rtfd"].contains(url.pathExtension.lowercased()) else { return nil }
+              url.isFileURL, ["rtf", "rtfd"].contains(url.pathExtension.lowercased()),
+              formatted(formatCommands()) else { return nil }
         return DraftObserver(current: {
-            guard current() == scope, document() == selected else { return nil }
+            guard current() == scope, document() == selected, formatted(formatCommands()) else { return nil }
             return scope
         }, read: read)
     }
@@ -60,12 +83,13 @@ enum TextEdit {
             return scope
         }
         func document() -> String? { attribute(window, kAXDocumentAttribute) as? String }
-        let observer = draft(scope: scope, document: document, current: current) { selected in
+        let observer = draft(scope: scope, document: document,
+                             formatCommands: { formatCommands(process) }, current: current) { selected in
             guard selected == scope,
                   let count = attribute(field, kAXNumberOfCharactersAttribute) as? Int, count >= 0 else { return nil }
             var range = CFRange(location: 0, length: count)
             guard let parameter = AXValueCreate(.cfRange, &range), current() == selected,
-                  !Task.isCancelled else { return nil }
+                  formatted(formatCommands(process)), watch.unchanged, !Task.isCancelled else { return nil }
             var result: CFTypeRef?
             let key = kAXAttributedStringForRangeParameterizedAttribute as CFString
             guard AXUIElementCopyParameterizedAttributeValue(field, key, parameter, &result) == .success,
