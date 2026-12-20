@@ -63,14 +63,31 @@ def handoff(path):
 
 
 def reported_checks(platform, evidence):
-    # The two existing handoff formats describe local checks, not live verification.
-    expected = {'make case ID=K03': ('Local FastAPI,', 'Docker Compose ')}
+    # New reports use (synthetic, PASS). For older reports recognize the full
+    # local format, never a success substring in free-form text.
     if platform == 'web':
-        expected['make case ID=C00'] = ('K01 합성 예제',)
-        expected['npm run build'] = ('같은 작업 공간의 일반 웹 빌드.',)
+        expected = {
+            'npm run build': (r'같은 작업 공간의 일반 웹 빌드\. 배포 아님', '통과'),
+            'make case ID=C00': (r'K01 합성 예제를 사용하는 PC 웹\. 실제 K03 연결은 K03 사례에서 확인',
+                                 '양성·음성 종료 코드 0, dirty=false'),
+            'make case ID=K03': (
+                r'Docker Compose [0-9.]+, PostgreSQL \d+, FastAPI, 별도 worker, 헤드리스 Chrome \d+\. '
+                '합성 데이터와 고정 시각으로 새 설치·업그레이드·복구 및 웹 상태 조회 확인',
+                r'(?:첫 양성 실행에서 메모리 압박으로 탐색 전 Chrome 시작 시간 초과\. '
+                '다른 고부하 작업을 멈춘 뒤 같은 명령과 제한 시간으로 재실행해 )?'
+                r'양성·음성 종료 코드 0, dirty=false\. HTTP 필드 20/20, 세션별 403·403·200, '
+                r'판본 4와 needs-proof 표시\. H10 전달 5건 중 서로 다른 4건 반영, 중복 반영 0건'),
+        }
     else:
-        expected['make case ID=N02'] = ('Isolated API ',)
-        expected['assembleDebug'] = ('Clean private copy of apps/android',)
+        expected = {
+            'make case ID=K03': ('Local FastAPI, PostgreSQL, worker, migration and browser',
+                                 'PASS 2/2, 20 HTTP checks, Chrome revision 4, 5 trace deliveries and 4 durable applications'),
+            'make case ID=N02': (
+                r'Isolated API \d+ installed debug APK with independent K01 receiver',
+                r'PASS 2/2, 12 Android observations\. View 0, approval 1, stale 0, edit 1, replacement approval 1\. '
+                r'TalkBack Stop 1\. Separate retry 1, automatic replay 0\.'),
+            'assembleDebug': ('Clean private copy of apps/android', 'PASS 6/6'),
+        }
     passed = set()
     for item in evidence:
         command, scope, result = (item[k].strip() for k in ('command', 'scope', 'result'))
@@ -80,31 +97,30 @@ def reported_checks(platform, evidence):
             continue
         if command not in expected:
             continue
-        if scope != 'synthetic' and not scope.startswith(expected[command]):
-            return 'UNVERIFIED'
-        if re.search(r'\b(?:fail(?:ed|ure)?|blocked|error)\b|실패|dirty=true', result, re.I):
-            return 'UNVERIFIED'
-        if not (result == '통과' or re.match(r'^PASS(?:$|[\s,:])', result)
-                or re.match(r'^(?:첫 양성 실행.*재실행해 )?양성·음성 종료 코드 0, dirty=false(?:$|\.)', result)):
+        scope_pattern, result_pattern = expected[command]
+        if (scope, result) != ('synthetic', 'PASS') and not (
+                re.fullmatch(scope_pattern, scope) and re.fullmatch(result_pattern, result)):
             return 'UNVERIFIED'
         passed.add(command)
     return 'PASS' if passed == set(expected) else 'UNVERIFIED'
 
 
 def sources(revision):
-    paths = [*SERVER, *(path for files in CLIENTS.values() for path in files)]
-    tree = git('ls-tree', '-r', revision, '--', *paths, 'server/bootstrap/pg_hba.conf',
-               'tests/C00/positive.py', 'tests/N02/positive.py', 'tests/K03/positive.py')
-    files = {entry.split('\t', 1)[1] for entry in tree.splitlines() if entry.startswith('100')}
+    tree = git('ls-tree', '-r', revision, '--', *SERVER, 'server/bootstrap/pg_hba.conf',
+               'apps/web', 'apps/android', 'tests/C00', 'tests/N02',
+               'tests/K03/positive.py', 'tests/K03/negative.py')
+    entries = {entry.split('\t', 1)[1]: entry.startswith('100') for entry in tree.splitlines()}
     status = {}
     for name, case in (('web', 'C00'), ('android', 'N02')):
-        if not {f'tests/{case}/positive.py', 'tests/K03/positive.py'} <= files:
+        if not any(path.startswith((f'apps/{name}/', f'tests/{case}/')) for path in entries):
             status[name] = 'PENDING'
-        else:
-            status[name] = 'PASS' if set(SERVER + CLIENTS[name]) <= files else 'BLOCKED'
+            continue
+        required = [*SERVER, *CLIENTS[name], *(f'tests/{owner}/{side}.py'
+                    for owner in (case, 'K03') for side in ('positive', 'negative'))]
+        status[name] = 'PASS' if all(entries.get(path) for path in required) else 'BLOCKED'
     # Absence of a known blocker is not evidence of a deployable configuration.
     status['deployment'] = 'UNVERIFIED'
-    if 'server/bootstrap/pg_hba.conf' in files:
+    if entries.get('server/bootstrap/pg_hba.conf'):
         hba = git('show', revision + ':server/bootstrap/pg_hba.conf')
         if any('trust' in line.partition('#')[0].lower().split() for line in hba.splitlines()):
             status['deployment'] = 'BLOCKED (local database trust)'

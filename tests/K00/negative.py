@@ -1,4 +1,5 @@
 """Exercise public commands in a disposable Git checkout, never the caller's index."""
+from functools import partial
 import json
 import os
 import shutil
@@ -10,8 +11,8 @@ root = Path(os.environ['HEARTS_FIXTURE'])
 assert not list(root.iterdir())
 
 
-def run(*args, **kwargs):
-    return subprocess.run(args, cwd=root, capture_output=True, text=True, **kwargs)
+def run(*args, cwd=root, **kwargs):
+    return subprocess.run(args, cwd=cwd, capture_output=True, text=True, **kwargs)
 
 
 def git(*args):
@@ -33,8 +34,7 @@ preflight = ['python3', '-IB', str(Path('tests/runner/preflight.py').resolve())]
 with tempfile.TemporaryDirectory() as temp:
     checkout = Path(temp)
 
-    def fixture(*args, **kwargs):
-        return subprocess.run(args, cwd=checkout, capture_output=True, text=True, **kwargs)
+    fixture = partial(run, cwd=checkout)
 
     def snapshot():
         fixture('git', 'add', '--all', check=True)
@@ -49,6 +49,7 @@ with tempfile.TemporaryDirectory() as temp:
     assert early.stdout.count('PENDING source files') == 2
     activity = 'apps/android/app/src/main/java/app/hearts/android/MainActivity.kt'
     for name in ('tests/N02/positive.py', 'tests/C00/positive.py', 'tests/K03/positive.py',
+                 'tests/N02/negative.py', 'tests/C00/negative.py', 'tests/K03/negative.py',
                  'server/bootstrap/__init__.py', 'server/bootstrap/worker.py',
                  'apps/web/package.json', 'apps/web/shell/main.tsx', 'apps/android/app/build.gradle.kts',
                  'apps/android/app/src/main/AndroidManifest.xml', activity):
@@ -60,6 +61,7 @@ with tempfile.TemporaryDirectory() as temp:
     offline = fixture(*preflight, '--offline', check=True)
     assert offline.stdout.count('PASS source files') == 2 and 'BLOCKED (local database trust)' in offline.stdout
     (checkout / activity).unlink()
+    (checkout / 'tests/N02/positive.py').unlink()
     snapshot()
     absent = fixture(*preflight, '--offline')
     assert absent.returncode != 0 and 'BLOCKED source files' in absent.stdout
@@ -97,6 +99,9 @@ assert 'PASS reported synthetic checks' in inspect_handoff(valid)
 assert 'BLOCKED android invalid handoff' in inspect_handoff(valid, duplicate=True)
 for rows in (valid + [dict(valid[0], result='FAIL')],
              [dict(item, scope='live') for item in valid],
+             [dict(valid[0], scope='Docker Compose against a live database'), *valid[1:]],
+             [dict(valid[0], result='PASS, exit 1'), *valid[1:]],
+             [dict(valid[0], result='PASS: skipped'), *valid[1:]],
              [*valid[:-1], dict(valid[-1], command='echo :app:assembleDebug')],
              [dict(valid[0], result='FAIL 양성·음성 종료 코드 0, dirty=false'), *valid[1:]]):
     assert 'PASS reported synthetic checks' not in inspect_handoff(rows)
