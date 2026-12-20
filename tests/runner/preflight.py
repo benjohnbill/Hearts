@@ -28,7 +28,7 @@ def remote_heads():
             if ref.startswith('refs/heads/') and re.fullmatch('[0-9a-f]{40}', sha)}
 
 
-def contains(revision, tip):
+def ancestry_status(revision, tip):
     if not tip:
         return 'UNVERIFIED'
     if revision != tip:
@@ -41,8 +41,15 @@ def contains(revision, tip):
     return 'PASS'
 
 
+def unique_object(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError('duplicate key')
+    return result
+
+
 def handoff(path):
-    record = json.loads(Path(path).read_text(encoding='utf-8'))
+    record = json.loads(Path(path).read_text(encoding='utf-8'), object_pairs_hook=unique_object)
     revision = record['SHA']
     branch = record['Handoff']['branch']
     evidence = record['Evidence']
@@ -57,24 +64,44 @@ def handoff(path):
 
 def reported_checks(platform, evidence):
     # The two existing handoff formats describe local checks, not live verification.
-    passed = {item['command'] for item in evidence if item['result'] == '통과'
-              or re.match(r'^PASS(?:$|[\s,:])', item['result'])
-              or '양성·음성 종료 코드 0, dirty=false' in item['result']}
-    if 'make case ID=K03' not in passed:
-        return 'UNVERIFIED'
+    expected = {'make case ID=K03': ('Local FastAPI,', 'Docker Compose ')}
     if platform == 'web':
-        ready = {'npm run build', 'make case ID=C00'} <= passed
+        expected['make case ID=C00'] = ('K01 합성 예제',)
+        expected['npm run build'] = ('같은 작업 공간의 일반 웹 빌드.',)
     else:
-        ready = 'make case ID=N02' in passed and any(':app:assembleDebug' in cmd.split() for cmd in passed)
-    return 'PASS' if ready else 'UNVERIFIED'
+        expected['make case ID=N02'] = ('Isolated API ',)
+        expected['assembleDebug'] = ('Clean private copy of apps/android',)
+    passed = set()
+    for item in evidence:
+        command, scope, result = (item[k].strip() for k in ('command', 'scope', 'result'))
+        if re.fullmatch(r'(?:\./)?gradlew(?: :[a-zA-Z0-9_-]+:assembleDebug)* :app:assembleDebug', command):
+            command = 'assembleDebug'
+        elif command == 'assembleDebug':
+            continue
+        if command not in expected:
+            continue
+        if scope != 'synthetic' and not scope.startswith(expected[command]):
+            return 'UNVERIFIED'
+        if re.search(r'\b(?:fail(?:ed|ure)?|blocked|error)\b|실패|dirty=true', result, re.I):
+            return 'UNVERIFIED'
+        if not (result == '통과' or re.match(r'^PASS(?:$|[\s,:])', result)
+                or re.match(r'^(?:첫 양성 실행.*재실행해 )?양성·음성 종료 코드 0, dirty=false(?:$|\.)', result)):
+            return 'UNVERIFIED'
+        passed.add(command)
+    return 'PASS' if passed == set(expected) else 'UNVERIFIED'
 
 
 def sources(revision):
     paths = [*SERVER, *(path for files in CLIENTS.values() for path in files)]
-    tree = git('ls-tree', '-r', revision, '--', *paths, 'server/bootstrap/pg_hba.conf')
+    tree = git('ls-tree', '-r', revision, '--', *paths, 'server/bootstrap/pg_hba.conf',
+               'tests/C00/positive.py', 'tests/N02/positive.py', 'tests/K03/positive.py')
     files = {entry.split('\t', 1)[1] for entry in tree.splitlines() if entry.startswith('100')}
-    status = {name: 'PASS' if set(SERVER + client) <= files else 'BLOCKED'
-              for name, client in CLIENTS.items()}
+    status = {}
+    for name, case in (('web', 'C00'), ('android', 'N02')):
+        if not {f'tests/{case}/positive.py', 'tests/K03/positive.py'} <= files:
+            status[name] = 'PENDING'
+        else:
+            status[name] = 'PASS' if set(SERVER + CLIENTS[name]) <= files else 'BLOCKED'
     # Absence of a known blocker is not evidence of a deployable configuration.
     status['deployment'] = 'UNVERIFIED'
     if 'server/bootstrap/pg_hba.conf' in files:
@@ -108,8 +135,8 @@ def main(offline):
         print(platform, revision)
         if not offline:
             tip = heads.get(branch)
-            published = contains(revision, tip)
-            print(published, 'on declared branch;', contains(revision, heads.get('main')), 'on main')
+            published = ancestry_status(revision, tip)
+            print(published, 'on declared branch;', ancestry_status(revision, heads.get('main')), 'on main')
             if tip:
                 print('branch tip', tip, '(exact)' if revision == tip else '(different)')
             if path and published != 'PASS':
@@ -123,7 +150,7 @@ def main(offline):
             continue
         result = trees[revision]
         print(result[platform], 'source files;', result['deployment'], 'deployment')
-        failed |= result[platform] != 'PASS'
+        failed |= result[platform] == 'BLOCKED' or (not offline and result[platform] != 'PASS')
         if not offline:
             checks = reported_checks(platform, evidence)
             print(checks, 'reported synthetic checks; UNVERIFIED live use')
