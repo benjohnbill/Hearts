@@ -1,0 +1,332 @@
+{
+  "H03": {
+    "contract_version": "1.1.0",
+    "required_extensions": [],
+    "requester_id": "demo-user",
+    "owner_id": "demo-user",
+    "agent_id": "career",
+    "roles": [
+      "owner"
+    ],
+    "device_session": "web-1",
+    "grant": {
+      "consent_version": 1,
+      "purpose": "compare",
+      "audience": "demo-user",
+      "channel": "app",
+      "allowed_fields": [
+        "start",
+        "end"
+      ],
+      "destination": "control",
+      "valid_from": "2027-01-11T10:00:00+09:00",
+      "valid_until": "2027-01-12T10:00:00+09:00"
+    },
+    "handoff": "H03",
+    "opportunity_id": "o42",
+    "origin": "discovery",
+    "reason": "새 공지와 일정의 시작 시각이 달라요.",
+    "evidence": [
+      {
+        "owner_id": "demo-user",
+        "account_id": "demo-personal",
+        "source_ref": "mail-2",
+        "source_revision": 2
+      },
+      {
+        "owner_id": "demo-user",
+        "account_id": "demo-personal",
+        "source_ref": "demo-calendar/cal-42",
+        "source_revision": 7
+      }
+    ],
+    "decision": "defer",
+    "proposal_id": "p42",
+    "proposal_revision": 1,
+    "change": {
+      "action": "calendar.change",
+      "account_id": "demo-personal",
+      "target": "demo-calendar/cal-42",
+      "target_revision": 7,
+      "before": {
+        "start": "2027-01-12T14:00:00+09:00",
+        "end": "2027-01-12T15:00:00+09:00"
+      },
+      "after": {
+        "start": "2027-01-12T16:00:00+09:00",
+        "end": "2027-01-12T17:00:00+09:00"
+      },
+      "time_zone": "Asia/Seoul",
+      "recipients": [],
+      "cost": {
+        "amount": 0,
+        "unit": "KRW"
+      },
+      "effects": [
+        "일정 시간 변경"
+      ],
+      "reversible": true
+    },
+    "missing_permissions": [
+      "calendar.write"
+    ],
+    "limits": [
+      "참석자 알림 없음"
+    ],
+    "status": "결정 대기"
+  },
+  "H04": {
+    "contract_version": "1.1.0",
+    "required_extensions": [],
+    "requester_id": "demo-user",
+    "owner_id": "demo-user",
+    "agent_id": "career",
+    "roles": [
+      "owner"
+    ],
+    "device_session": "web-1",
+    "grant": {
+      "consent_version": 1,
+      "purpose": "compare",
+      "audience": "demo-user",
+      "channel": "app",
+      "allowed_fields": [
+        "start",
+        "end"
+      ],
+      "destination": "control",
+      "valid_from": "2027-01-11T10:00:00+09:00",
+      "valid_until": "2027-01-12T10:00:00+09:00"
+    },
+    "handoff": "H04",
+    "respondent_id": "demo-user",
+    "response_id": "r42",
+    "responded_at": "2027-01-11T11:01:00+09:00",
+    "proposal_id": "p42",
+    "proposal_revision": 1,
+    "response": "later",
+    "scope": "displayed_change"
+  },
+  "H06": {
+    "contract_version": "1.1.0",
+    "required_extensions": [],
+    "requester_id": "demo-user",
+    "owner_id": "demo-user",
+    "agent_id": "career",
+    "roles": [
+      "owner"
+    ],
+    "device_session": "web-1",
+    "grant": {
+      "consent_version": 2,
+      "purpose": "change",
+      "audience": "demo-user",
+      "channel": "app",
+      "allowed_fields": [
+        "start",
+        "end"
+      ],
+      "destination": "control",
+      "valid_from": "2027-01-11T10:00:00+09:00",
+      "valid_until": "2027-01-12T10:00:00+09:00"
+    },
+    "handoff": "H06",
+    "task_id": "work-42",
+    "step_id": "move",
+    "operation_key": "move-42",
+    "operation_revision": 1,
+    "intent": "unspecified",
+    "approval_id": "a42",
+    "approver_id": "demo-user",
+    "approved_at": "2027-01-11T11:01:00+09:00",
+    "expires_at": "2027-01-11T11:11:00+09:00",
+    "scope": "displayed_change",
+    "change": {
+      "action": "calendar.change",
+      "account_id": "demo-personal",
+      "target": "demo-calendar/cal-42",
+      "target_revision": 7,
+      "before": {
+        "start": "2027-01-12T14:00:00+09:00",
+        "end": "2027-01-12T15:00:00+09:00"
+      },
+      "after": {
+        "start": "2027-01-12T16:00:00+09:00",
+        "end": "2027-01-12T17:00:00+09:00"
+      },
+      "time_zone": "Asia/Seoul",
+      "recipients": [],
+      "cost": {
+        "amount": 0,
+        "unit": "KRW"
+      },
+      "effects": [
+        "일정 시간 변경"
+      ],
+      "reversible": true
+    },
+    "evidence": [
+      {
+        "owner_id": "demo-user",
+        "account_id": "demo-personal",
+        "source_ref": "mail-2",
+        "source_revision": 2
+      },
+      {
+        "owner_id": "demo-user",
+        "account_id": "demo-personal",
+        "source_ref": "demo-calendar/cal-42",
+        "source_revision": 7
+      }
+    ]
+  },
+  "H07": {
+    "contract_version": "1.1.0",
+    "required_extensions": [],
+    "requester_id": "demo-user",
+    "owner_id": "demo-user",
+    "agent_id": "career",
+    "roles": [
+      "owner"
+    ],
+    "device_session": "web-1",
+    "grant": {
+      "consent_version": 1,
+      "purpose": "compare",
+      "audience": "demo-user",
+      "channel": "app",
+      "allowed_fields": [
+        "start",
+        "end"
+      ],
+      "destination": "control",
+      "valid_from": "2027-01-11T10:00:00+09:00",
+      "valid_until": "2027-01-12T10:00:00+09:00"
+    },
+    "handoff": "H07",
+    "task_id": "work-42",
+    "step_id": "move",
+    "operation_key": "move-42",
+    "attempt_id": "t2",
+    "state_revision": 0,
+    "assignment_revision": 2,
+    "state": "pending",
+    "checkpoint": "요청 전송",
+    "control_holder": "career",
+    "wait_reason": "결과 확인 중",
+    "next_check": "2027-01-11T11:05:00+09:00"
+  },
+  "unknown": {
+    "contract_version": "1.1.0",
+    "required_extensions": [
+      "future.operation"
+    ],
+    "requester_id": "demo-user",
+    "owner_id": "demo-user",
+    "agent_id": "career",
+    "roles": [
+      "owner"
+    ],
+    "device_session": "web-1",
+    "grant": {
+      "consent_version": 1,
+      "purpose": "compare",
+      "audience": "demo-user",
+      "channel": "app",
+      "allowed_fields": [
+        "start",
+        "end"
+      ],
+      "destination": "control",
+      "valid_from": "2027-01-11T10:00:00+09:00",
+      "valid_until": "2027-01-12T10:00:00+09:00"
+    },
+    "handoff": "H03",
+    "opportunity_id": "o42",
+    "origin": "discovery",
+    "reason": "새 공지와 일정의 시작 시각이 달라요.",
+    "evidence": [
+      {
+        "owner_id": "demo-user",
+        "account_id": "demo-personal",
+        "source_ref": "mail-2",
+        "source_revision": 2
+      },
+      {
+        "owner_id": "demo-user",
+        "account_id": "demo-personal",
+        "source_ref": "demo-calendar/cal-42",
+        "source_revision": 7
+      }
+    ],
+    "decision": "notify_now",
+    "proposal_id": "p42",
+    "proposal_revision": 1,
+    "change": {
+      "action": "calendar.change",
+      "account_id": "demo-personal",
+      "target": "demo-calendar/cal-42",
+      "target_revision": 7,
+      "before": {
+        "start": "2027-01-12T14:00:00+09:00",
+        "end": "2027-01-12T15:00:00+09:00"
+      },
+      "after": {
+        "start": "2027-01-12T16:00:00+09:00",
+        "end": "2027-01-12T17:00:00+09:00"
+      },
+      "time_zone": "Asia/Seoul",
+      "recipients": [],
+      "cost": {
+        "amount": 0,
+        "unit": "KRW"
+      },
+      "effects": [
+        "일정 시간 변경"
+      ],
+      "reversible": true
+    },
+    "missing_permissions": [
+      "calendar.write"
+    ],
+    "limits": [
+      "참석자 알림 없음"
+    ],
+    "status": "결정 대기"
+  },
+  "incompatible": {
+    "contract_version": "2.0.0",
+    "required_extensions": [],
+    "requester_id": "demo-user",
+    "owner_id": "demo-user",
+    "agent_id": "career",
+    "roles": [
+      "owner"
+    ],
+    "device_session": "web-1",
+    "grant": {
+      "consent_version": 1,
+      "purpose": "compare",
+      "audience": "demo-user",
+      "channel": "app",
+      "allowed_fields": [
+        "start",
+        "end"
+      ],
+      "destination": "control",
+      "valid_from": "2027-01-11T10:00:00+09:00",
+      "valid_until": "2027-01-12T10:00:00+09:00"
+    },
+    "handoff": "H04",
+    "respondent_id": "demo-user",
+    "response_id": "r42",
+    "responded_at": "2027-01-11T11:01:00+09:00",
+    "proposal_id": "p42",
+    "proposal_revision": 1,
+    "response": [
+      "approve",
+      "later"
+    ],
+    "scope": "displayed_change"
+  }
+}

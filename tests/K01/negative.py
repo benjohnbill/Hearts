@@ -1,0 +1,143 @@
+import json
+from datetime import timedelta
+
+from jsonschema import ValidationError
+
+from checks import authority, core, delivery, examples, now, request, target
+from contracts.core import encode
+from old_client import Progress, read_v1
+from tests.receiver.client_api import ClientAPI
+from tests.receiver.external_sink import ExternalSink
+
+
+def rejects(kind, record):
+    try:
+        encode(kind, record)
+    except ValidationError:
+        return
+    raise AssertionError(f'{kind} accepted invalid input')
+
+
+proposal = examples['H03']
+rejects('H03', dict(proposal, decision='defer'))
+rejects('H03', dict(proposal, expires_at='2027-02-31T10:00:00+09:00'))
+
+rejected = json.loads((core / 'rejected.json').read_text())
+for kind in ('H03', 'H04', 'H06', 'H07'):
+    record = examples[kind]
+    additive = dict(record, contract_version='1.2.0', optional_caption='추가')
+    assert read_v1(encode(kind, additive)) == read_v1(encode(kind, record))
+    for invalid in (rejected[kind], dict(record, required_extensions=['future.operation']),
+                    dict(record, contract_version='2.0.0')):
+        rejects(kind, invalid)
+        try:
+            read_v1(json.dumps(invalid).encode())
+        except ValueError:
+            continue
+        raise AssertionError(f'old client accepted unsupported {kind}')
+
+for key in ('operation_key', 'operation_revision', 'intent'):
+    missing = examples['H06'].copy()
+    del missing[key]
+    rejects('H06', missing)
+
+card = '/v1/proposals/p42'
+submit = card + '/responses'
+answer = examples['H04']
+with ClientAPI(now, authority) as api:
+    api.publish(proposal)
+    for invalid in (rejected['H04'], rejected['incompatible'], dict(answer, required_extensions=['future'])):
+        assert request(api.url, submit, invalid) == (422, {'code': 'invalid_contract'})
+    for field in ('owner_id', 'agent_id', 'respondent_id', 'requester_id', 'device_session'):
+        assert request(api.url, submit, dict(answer, **{field: 'unknown'}))[0] == 403
+    assert request(api.url, card, session='unknown')[0] == 403
+    assert request(api.url, submit, dict(answer, grant=dict(answer['grant'], purpose='share')))[0] == 403
+    assert request(api.url, submit, dict(answer, proposal_id='other'))[0] == 409
+    api.publish(examples['corrected'])
+    api.publish(proposal)  # delayed duplicate
+    current = request(api.url, card)[1]
+    assert current['change']['after'] == {'start': '2027-01-12T17:00:00+09:00', 'end': None}
+    assert current['questions'] == ['종료 시각은 언제인가요?']
+    assert request(api.url, submit, answer) == (409, {'code': 'stale_revision'})
+    assert request(api.url, submit, dict(answer, proposal_revision=2))[0] == 409
+    assert not any(r.status == 200 and r.method == 'POST' for r in api.requests)
+
+step = '/v1/tasks/work-42/steps/move'
+first, pending, complete = [examples[key] for key in ('terminal', 'H07', 'complete')]
+with ClientAPI(now, authority) as api:
+    for row in (pending, first, complete, pending):
+        api.publish(row)
+    assert request(api.url, step)[1]['state_revision'] == 9
+    for updates in ((pending, first, complete, pending), (first, complete),
+                    (first, pending, dict(pending, state='stopped'))):
+        start = len(api.requests)
+        client = Progress(api.url)
+        for row in updates:
+            client.deliver(row)
+        assert client.current['state'] == 'succeeded'
+        assert client.history[7]['attempt_id'] == 't1' and client.history[9]['attempt_id'] == 't2'
+        if updates[0] is first:
+            assert {r.path for r in api.requests[start:]} == {step, step + '/history'}
+    assert all(r.method == 'GET' for r in api.requests)
+
+sink = ExternalSink(now)
+assert sink.counts() is None  # no observation window yet
+with sink:
+    sink.seed(*target, 8, {'marker': 'unchanged'})
+    assert request(sink.url, '/attempts', delivery)[0] == 200
+    assert request(sink.url, '/changes', delivery)[0] == 412
+    assert sink.counts() == (1, 1, 0) and sink.state(*target) == (8, {'marker': 'unchanged'})
+    assert request(sink.url, '/history')[0] == 404
+    assert request(sink.url, '/changes', dict(delivery, target=[]))[0] == 422
+    assert sink.counts() is None  # malformed event, not proof of no effects
+
+approval_path = step + '/approval'
+for replacement in (examples['corrected'], dict(proposal, proposal_revision=2,
+                                                change=dict(proposal['change'], target_revision=8))):
+    with ClientAPI(now, authority) as api:
+        api.publish(proposal)
+        api.publish(examples['H06'])
+        api.publish(replacement)
+        assert request(api.url, approval_path) == (409, {'code': 'stale_revision'})
+        assert request(api.url, card)[0] == 200  # the allowed read survives
+
+with ClientAPI(now, authority) as api:
+    api.publish(proposal)
+    api.publish(examples['H06'])
+    api.now = now + timedelta(minutes=9)
+    assert request(api.url, approval_path)[0] == 409
+
+with ClientAPI(now, authority) as api:
+    for kind in ('H03', 'H06', 'H07'):
+        for invalid in (rejected[kind], dict(examples[kind], required_extensions=['future']),
+                        dict(examples[kind], contract_version='2.0.0')):
+            try:
+                api.publish(invalid)
+            except ValidationError:
+                continue
+            raise AssertionError(f'receiver accepted invalid {kind}')
+    api.publish(proposal)
+    assert request(api.url, submit, dict(answer, contract_version='1.0.0', caption='선택'))[0] == 200
+    assert request(api.url, submit, dict(answer, response_id='other'))[1]['outcome'] == 'duplicate'
+
+with ClientAPI(now, authority) as api:
+    api.publish(proposal)
+    for change in ({'response': 'edit'}, {'response': 'block_topic'},
+                   {'response': 'edit', 'correction': {'auth_code': 'not-a-code'}}):
+        assert request(api.url, submit, dict(answer, **change))[0] == 422
+    assert request(api.url, submit, dict(answer, response='reject_once'))[0] == 200
+    assert request(api.url, submit, dict(answer, response_id='on-mobile'))[0] == 409
+
+with ClientAPI(now, authority) as api:
+    api.publish(proposal)
+    assert request(api.url, submit, dict(answer, grant=examples['H06']['grant']))[0] == 403
+    bad_source = dict(proposal['evidence'][0], account_id='other')
+    try:
+        api.publish(dict(proposal, evidence=[bad_source]))
+    except PermissionError:
+        pass
+    else:
+        raise AssertionError('cross-account evidence admitted')
+    api.now = now + timedelta(days=1)
+    assert request(api.url, card)[0] == 404
+    assert request(api.url, submit, answer)[0] != 200

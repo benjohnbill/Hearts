@@ -1,0 +1,43 @@
+{
+  "requester_id": "demo-user",
+  "owner_id": "demo-user",
+  "agent_id": "career",
+  "roles": [
+    "owner"
+  ],
+  "device_sessions": [
+    "web-1",
+    "phone-1"
+  ],
+  "accounts": [
+    "demo-personal"
+  ],
+  "grants": [
+    {
+      "consent_version": 1,
+      "purpose": "compare",
+      "audience": "demo-user",
+      "channel": "app",
+      "allowed_fields": [
+        "start",
+        "end"
+      ],
+      "destination": "control",
+      "valid_from": "2027-01-11T10:00:00+09:00",
+      "valid_until": "2027-01-12T10:00:00+09:00"
+    },
+    {
+      "consent_version": 2,
+      "purpose": "change",
+      "audience": "demo-user",
+      "channel": "app",
+      "allowed_fields": [
+        "start",
+        "end"
+      ],
+      "destination": "control",
+      "valid_from": "2027-01-11T10:00:00+09:00",
+      "valid_until": "2027-01-12T10:00:00+09:00"
+    }
+  ]
+}

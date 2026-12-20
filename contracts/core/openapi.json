@@ -1,0 +1,253 @@
+{
+  "openapi": "3.1.1",
+  "info": {
+    "title": "Hearts core",
+    "version": "1.1.0",
+    "description": "Ignore optional additions within v1. Unsupported required_extensions or a major change block the affected operation. Publish incompatible use under a new major path and contract_version. Synthetic receiver sessions are preconfigured, not product sign-in."
+  },
+  "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
+  "security": [
+    {
+      "session": []
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "session": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Device-Session"
+      }
+    }
+  },
+  "paths": {
+    "/v1/proposals/{proposal_id}": {
+      "get": {
+        "operationId": "currentProposal",
+        "parameters": [
+          {
+            "name": "proposal_id",
+            "in": "path",
+            "required": true,
+            "schema": {"$ref": "schema.json#/$defs/Id"}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current permitted record or receiver acknowledgement",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "schema.json#/$defs/H03"}
+              }
+            }
+          },
+          "default": {
+            "description": "403 scope denied, 404 not available, 409 revision invalid, 422 unsupported contract",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "schema.json#/$defs/Error"}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/proposals/{proposal_id}/responses": {
+      "post": {
+        "operationId": "respond",
+        "parameters": [
+          {
+            "name": "proposal_id",
+            "in": "path",
+            "required": true,
+            "schema": {"$ref": "schema.json#/$defs/Id"}
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {"$ref": "schema.json#/$defs/H04"}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Current permitted record or receiver acknowledgement",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "schema.json#/$defs/Receipt",
+                  "required": [
+                    "response_id"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "403 scope denied, 404 not available, 409 revision invalid, 422 unsupported contract",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "schema.json#/$defs/Error"}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tasks/{task_id}/steps/{step_id}": {
+      "get": {
+        "operationId": "currentProgress",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {"$ref": "schema.json#/$defs/Id"}
+          },
+          {
+            "name": "step_id",
+            "in": "path",
+            "required": true,
+            "schema": {"$ref": "schema.json#/$defs/Id"}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current permitted record or receiver acknowledgement",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "schema.json#/$defs/H07"}
+              }
+            }
+          },
+          "default": {
+            "description": "403 scope denied, 404 not available, 409 revision invalid, 422 unsupported contract",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "schema.json#/$defs/Error"}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tasks/{task_id}/steps/{step_id}/history": {
+      "get": {
+        "operationId": "progressHistory",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {"$ref": "schema.json#/$defs/Id"}
+          },
+          {
+            "name": "step_id",
+            "in": "path",
+            "required": true,
+            "schema": {"$ref": "schema.json#/$defs/Id"}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current permitted record or receiver acknowledgement",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {"$ref": "schema.json#/$defs/H07"}
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "403 scope denied, 404 not available, 409 revision invalid, 422 unsupported contract",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "schema.json#/$defs/Error"}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tasks/{task_id}/steps/{step_id}/approval": {
+      "get": {
+        "operationId": "currentApproval",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {"$ref": "schema.json#/$defs/Id"}
+          },
+          {
+            "name": "step_id",
+            "in": "path",
+            "required": true,
+            "schema": {"$ref": "schema.json#/$defs/Id"}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current permitted record or receiver acknowledgement",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "schema.json#/$defs/H06"}
+              }
+            }
+          },
+          "default": {
+            "description": "403 scope denied, 404 not available, 409 revision invalid, 422 unsupported contract",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "schema.json#/$defs/Error"}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tasks/{task_id}/stop": {
+      "post": {
+        "operationId": "stopTask",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {"$ref": "schema.json#/$defs/Id"}
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {"$ref": "schema.json#/$defs/Stop"}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Current permitted record or receiver acknowledgement",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "schema.json#/$defs/Receipt"}
+              }
+            }
+          },
+          "default": {
+            "description": "403 scope denied, 404 not available, 409 revision invalid, 422 unsupported contract",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "schema.json#/$defs/Error"}
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

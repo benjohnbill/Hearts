@@ -1,0 +1,146 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Hearts core 1.1.0",
+  "$defs": {
+    "Id": {"type": "string", "pattern": "\\S"},
+    "Revision": {"type": "integer", "minimum": 1},
+    "Time": {"type": "string", "format": "date-time", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"},
+    "Ids": {"type": "array", "items": {"$ref": "#/$defs/Id"}, "uniqueItems": true},
+    "Grant": {
+      "type": "object",
+      "required": ["consent_version", "purpose", "audience", "channel", "allowed_fields", "destination", "valid_from", "valid_until"],
+      "properties": {
+        "consent_version": {"$ref": "#/$defs/Revision"},
+        "purpose": {"$ref": "#/$defs/Id"}, "audience": {"$ref": "#/$defs/Id"},
+        "channel": {"$ref": "#/$defs/Id"}, "allowed_fields": {"$ref": "#/$defs/Ids"},
+        "destination": {"$ref": "#/$defs/Id"},
+        "valid_from": {"$ref": "#/$defs/Time"}, "valid_until": {"$ref": "#/$defs/Time"}
+      }
+    },
+    "Envelope": {
+      "type": "object",
+      "required": ["contract_version", "required_extensions", "requester_id", "owner_id", "agent_id", "roles", "device_session", "grant"],
+      "properties": {
+        "contract_version": {"type": "string", "pattern": "^1\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"},
+        "required_extensions": {"$ref": "#/$defs/Ids", "maxItems": 0, "description": "No required extensions recognized in core v1. Ignore optional additions only."},
+        "requester_id": {"$ref": "#/$defs/Id"}, "owner_id": {"$ref": "#/$defs/Id"},
+        "agent_id": {"$ref": "#/$defs/Id"}, "roles": {"$ref": "#/$defs/Ids", "minItems": 1},
+        "device_session": {"$ref": "#/$defs/Id"}, "grant": {"$ref": "#/$defs/Grant"}
+      }
+    },
+    "Source": {
+      "type": "object", "required": ["owner_id", "account_id", "source_ref", "source_revision"],
+      "properties": {
+        "owner_id": {"$ref": "#/$defs/Id"},
+        "account_id": {"oneOf": [{"$ref": "#/$defs/Id"}, {"const": null}], "description": "Null only for a source without a Connected account. Omission is unknown."},
+        "source_ref": {"$ref": "#/$defs/Id"}, "source_revision": {"oneOf": [{"$ref": "#/$defs/Revision"}, {"$ref": "#/$defs/Id"}]}
+      }
+    },
+    "Evidence": {"type": "array", "items": {"$ref": "#/$defs/Source"}},
+    "Change": {
+      "type": "object",
+      "required": ["action", "account_id", "target", "target_revision", "before", "after", "time_zone", "recipients", "cost", "effects", "reversible"],
+      "properties": {
+        "action": {"$ref": "#/$defs/Id"}, "account_id": {"$ref": "#/$defs/Id"},
+        "target": {"$ref": "#/$defs/Id"}, "target_revision": {"oneOf": [{"$ref": "#/$defs/Revision"}, {"$ref": "#/$defs/Id"}]},
+        "before": {"type": "object"}, "after": {"type": "object", "minProperties": 1},
+        "time_zone": {"$ref": "#/$defs/Id"}, "recipients": {"$ref": "#/$defs/Ids"},
+        "cost": {"type": "object", "required": ["amount", "unit"], "properties": {"amount": {"type": "number", "minimum": 0}, "unit": {"$ref": "#/$defs/Id"}}},
+        "effects": {"$ref": "#/$defs/Ids"}, "reversible": {"type": "boolean"}
+      }
+    },
+    "ProposalRef": {
+      "type": "object", "required": ["proposal_id", "proposal_revision"],
+      "properties": {"proposal_id": {"$ref": "#/$defs/Id"}, "proposal_revision": {"$ref": "#/$defs/Revision"}}
+    },
+    "H03": {
+      "title": "Intervention", "$ref": "#/$defs/Envelope",
+      "required": ["handoff", "origin", "reason", "evidence", "decision"],
+      "properties": {
+        "handoff": {"const": "H03"}, "origin": {"enum": ["discovery", "direct", "condition", "routine", "follow_up"]},
+        "opportunity_id": {"$ref": "#/$defs/Id"}, "task_id": {"$ref": "#/$defs/Id"},
+        "reason": {"$ref": "#/$defs/Id"}, "evidence": {"$ref": "#/$defs/Evidence"},
+        "decision": {"enum": ["notify_now", "defer", "summarize", "suppress", "uncertain"]},
+        "wake_on": {"$ref": "#/$defs/Id"}, "expires_at": {"$ref": "#/$defs/Time"},
+        "change": {"$ref": "#/$defs/Change"}, "missing_permissions": {"$ref": "#/$defs/Ids"},
+        "questions": {"$ref": "#/$defs/Ids", "description": "Unresolved questions block approval of the displayed change."},
+        "limits": {"$ref": "#/$defs/Ids"}, "status": {"$ref": "#/$defs/Id"}
+      },
+      "dependentSchemas": {"proposal_id": {"$ref": "#/$defs/ProposalRef"}, "proposal_revision": {"$ref": "#/$defs/ProposalRef"}, "change": {"$ref": "#/$defs/ProposalRef"}},
+      "allOf": [
+        {"if": {"properties": {"origin": {"const": "discovery"}}}, "then": {"required": ["opportunity_id"], "not": {"required": ["task_id"]}}},
+        {"if": {"properties": {"decision": {"const": "defer"}}}, "then": {"required": ["wake_on"]}}
+      ]
+    },
+    "H04": {
+      "title": "User response",
+      "allOf": [{"$ref": "#/$defs/Envelope"}, {"$ref": "#/$defs/ProposalRef"}, {"$ref": "#/$defs/NoCredentials"}],
+      "required": ["handoff", "respondent_id", "response_id", "responded_at", "response", "scope"],
+      "properties": {
+        "handoff": {"const": "H04"}, "respondent_id": {"$ref": "#/$defs/Id"},
+        "response_id": {"$ref": "#/$defs/Id"}, "responded_at": {"$ref": "#/$defs/Time"},
+        "response": {"enum": ["accept", "approve", "edit", "later", "reject_once", "block_topic"]},
+        "scope": {"$ref": "#/$defs/Id"}, "correction": {"type": "object", "minProperties": 1},
+        "wake_at": {"$ref": "#/$defs/Time"}, "confirmed": {"type": "boolean"}
+      },
+      "if": {"properties": {"response": {"const": "later"}}}, "then": {"required": ["wake_at"]},
+      "else": {
+        "if": {"properties": {"response": {"const": "edit"}}}, "then": {"required": ["correction"]},
+        "else": {"if": {"properties": {"response": {"const": "block_topic"}}}, "then": {"required": ["confirmed"], "properties": {"confirmed": {"const": true}}}}
+      }
+    },
+    "Step": {
+      "type": "object", "required": ["task_id", "step_id", "operation_key"],
+      "properties": {"task_id": {"$ref": "#/$defs/Id"}, "step_id": {"$ref": "#/$defs/Id"}, "operation_key": {"$ref": "#/$defs/Id"}}
+    },
+    "Operation": {
+      "type": "object", "required": ["operation_key", "operation_revision", "intent"],
+      "properties": {
+        "operation_key": {"$ref": "#/$defs/Id"}, "operation_revision": {"$ref": "#/$defs/Revision"},
+        "intent": {"enum": ["single_total", "explicit_additional"]}
+      }
+    },
+    "H06": {
+      "title": "Approval",
+      "allOf": [{"$ref": "#/$defs/Envelope"}, {"$ref": "#/$defs/Step"}, {"$ref": "#/$defs/Operation"}],
+      "dependentSchemas": {"proposal_id": {"$ref": "#/$defs/ProposalRef"}, "proposal_revision": {"$ref": "#/$defs/ProposalRef"}},
+      "required": ["handoff", "approval_id", "approver_id", "approved_at", "scope", "change", "evidence", "expires_at"],
+      "properties": {
+        "handoff": {"const": "H06"}, "approval_id": {"$ref": "#/$defs/Id"}, "approver_id": {"$ref": "#/$defs/Id"},
+        "approved_at": {"$ref": "#/$defs/Time"}, "scope": {"$ref": "#/$defs/Id"},
+        "change": {"$ref": "#/$defs/Change"}, "evidence": {"$ref": "#/$defs/Evidence"},
+        "expires_at": {"$ref": "#/$defs/Time", "description": "Exclusive earliest deadline, grant expiry or approved_at + 10 minutes."}
+      }
+    },
+    "H07": {
+      "title": "Progress", "allOf": [{"$ref": "#/$defs/Envelope"}, {"$ref": "#/$defs/Step"}],
+      "required": ["handoff", "state_revision", "assignment_revision", "state", "checkpoint", "control_holder", "wait_reason", "next_check"],
+      "properties": {
+        "handoff": {"const": "H07"}, "attempt_id": {"$ref": "#/$defs/Id"},
+        "state_revision": {"$ref": "#/$defs/Revision"}, "assignment_revision": {"$ref": "#/$defs/Revision"},
+        "state": {"$ref": "#/$defs/Id"}, "checkpoint": {"$ref": "#/$defs/Id"},
+        "control_holder": {"$ref": "#/$defs/Id"},
+        "wait_reason": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/Id"}]},
+        "next_check": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/Time"}]}
+      }
+    },
+    "Stop": {
+      "$ref": "#/$defs/Envelope", "required": ["task_id"],
+      "properties": {"task_id": {"$ref": "#/$defs/Id"}}
+    },
+    "Receipt": {
+      "type": "object", "required": ["outcome"],
+      "properties": {"outcome": {"enum": ["received", "duplicate"]}, "response_id": {"$ref": "#/$defs/Id"}},
+      "description": "Observation only. Not evidence of Action approval, a durable stop or an external effect."
+    },
+    "Error": {
+      "type": "object", "required": ["code"],
+      "properties": {"code": {"enum": ["not_permitted", "not_found", "stale_revision", "invalid_contract"]}}
+    },
+    "NoCredentials": {
+      "propertyNames": {"not": {"enum": ["auth_code", "password", "secret", "access_token", "otp", "verification_code"]}},
+      "additionalProperties": {"$ref": "#/$defs/NoCredentials"},
+      "items": {"$ref": "#/$defs/NoCredentials"}
+    }
+  }
+}
