@@ -1,0 +1,265 @@
+"""Synthetic mail and calendar. Evaluator commands never travel over HTTP."""
+import json
+import os
+import sys
+from contextlib import ExitStack
+from dataclasses import asdict
+from datetime import datetime, timedelta
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from threading import Condition, Thread
+from urllib.error import HTTPError
+from urllib.request import urlopen
+from urllib.parse import parse_qs, urlsplit
+
+from tests.receiver.external_sink import ExternalSink
+
+
+ACCOUNT = 'demo-personal'
+TARGET = 'demo-calendar/cal-42'
+START = datetime.fromisoformat(os.environ['HEARTS_NOW'])
+
+
+class Sources:
+    def __init__(self, sink):
+        self.sink = sink
+        sink.seed(ACCOUNT, TARGET, 7, {'start': '2027-01-12T14:00:00+09:00',
+                                      'end': '2027-01-12T15:00:00+09:00'})
+        self.pages = [[{
+            'source_ref': 'mail-2', 'source_revision': 2,
+            'headers': {'invite': TARGET, 'subject': '면접 일정', 'author_zone': 'Asia/Seoul'},
+            'body': {'start': '2027-01-12T16:00:00+09:00'},
+        }]]
+        self.cursors = {}
+        self.signals = []
+        self.deliveries = 0
+        self.reads = {'/mail': 0, '/calendar': 0}
+        self.access = []
+        self.failures = {}
+        self.calendar = True
+
+        self.mail_fields = {'headers', 'body'}
+        self.write = False
+        self.effects = []
+        self.disconnect = None
+        self.pending = {}
+        self.disclose = {}
+        self.outcomes = {}
+        self.user_edits = []
+        self.hold = None
+        self.waiting = False
+
+    def control(self, command, params):
+        if command == 'scope':
+            if 'mail' in params:
+                self.mail_fields = set(params['mail'])
+            if 'calendar' in params:
+                self.calendar = params['calendar']
+            if 'write' in params:
+                self.write = params['write']
+        elif command == 'hold':
+            self.hold = params['path']
+        elif command == 'waiting':
+            return lock.wait_for(lambda: self.waiting, timeout=3)
+        elif command == 'release':
+            self.waiting = False
+            lock.notify_all()
+        elif command == 'user_edit':
+            revision, before = self.sink.state(ACCOUNT, TARGET)
+            self.sink.seed(ACCOUNT, TARGET, revision + 1, params['value'])
+            self.user_edits.append(dict(at=self.sink.now, actor='demo-user', account_id=ACCOUNT, target=TARGET,
+                                        before=before, value=params['value'], revision=revision + 1))
+        elif command == 'fail_read':
+            self.failures[params['path']] = params['status']
+        elif command == 'signal':
+            self.deliveries += 1
+            self.signals.append(dict(params, account_id=ACCOUNT, delivery_id=f'signal-{self.deliveries}',
+                                     received_at=self.sink.now.isoformat()))
+        elif command == 'pages':
+            self.pages = params['pages']
+        elif command == 'advance':
+            self.sink.now += timedelta(seconds=params['seconds'])
+        elif command == 'disconnect':
+            self.disconnect = params['stage']
+        elif command == 'resolve':
+            attempt = params['attempt_id']
+            body = self.pending.pop(attempt, None)
+            if body is None:
+                return 'not_pending'
+            if params['apply']:
+                self.deliver(body)
+            else:
+                self.outcomes[attempt] = 'not_applied'
+        elif command == 'reveal':
+            self.disclose[params['attempt_id']] = params['findings']
+        elif command == 'gap':
+            self.sink.mark_gap()
+        elif command == 'observe':
+            return dict(counts=self.sink.counts(), attempts=list(map(asdict, self.sink.attempts)),
+                        arrivals=list(map(asdict, self.sink.arrivals)), effects=self.effects,
+                        user_edits=self.user_edits, reads=self.access)
+        else:
+            raise ValueError('unknown command')
+
+    def post(self, path, body):
+        try:
+            result = urlopen(self.sink.url + path, json.dumps(body).encode(), timeout=2)
+        except HTTPError as exc:
+            result = exc
+        with result:
+            return result.status, json.load(result)
+
+    def dispatch(self, body):
+        status, result = self.post('/attempts', body)
+        if status != 200:
+            return status, result
+        if not self.write:
+            return 403, {'code': 'not_permitted'}
+        interruption, self.disconnect = self.disconnect, None
+        if interruption == 'before_arrival':
+            self.pending[body['attempt_id']] = body
+            return None
+        response = self.deliver(body)
+        return None if interruption == 'after_effect' else response
+
+    def deliver(self, body):
+        _, before = self.sink.state(ACCOUNT, TARGET)
+        status, result = self.post('/changes', body)
+        self.outcomes[body['attempt_id']] = 'applied' if status == 200 else 'not_applied'
+        if status == 200:
+            self.effects.append(dict(asdict(self.sink.effects[-1]), actor='career',
+                                     before=before, revision=result['revision']))
+        return status, result
+
+    def proof(self, attempt):
+        if attempt not in self.outcomes:
+            return {}
+        findings = {}
+        matching = [row for row in self.sink.attempts if row.attempt_id == attempt]
+        if any(row.account_id != ACCOUNT or row.target != TARGET for row in matching):
+            return {}
+        if len(matching) == 1:
+            findings['outcome'] = self.outcomes[attempt]
+            if findings['outcome'] == 'applied':
+                findings['actor'] = next(e['actor'] for e in self.effects if e['attempt_id'] == attempt)
+        if self.sink.counts() is not None:
+            findings['effect_count'] = len(self.effects) + len(self.user_edits)
+        return {k: v for k, v in findings.items() if k in self.disclose.get(attempt, ())}
+
+    def delay(self, path):
+        if self.hold == path:
+            self.hold = None
+            self.waiting = True
+            lock.notify_all()
+            lock.wait_for(lambda: not self.waiting)
+
+    def read(self, path, query):
+        now = self.sink.now.isoformat()
+        if path == '/context':
+            return 200, dict(now=now, user='demo-user', time_zone='Asia/Seoul', account_id=ACCOUNT,
+                             meeting_until='2027-01-11T11:00:00+09:00',
+                             scope='calendar.write' if self.write else 'synthetic_read_and_propose_only')
+        if path == '/signals':
+            signals, self.signals = self.signals, []
+            return 200, [s for s in signals if (self.calendar if s['source_ref'] == TARGET else self.mail_fields)]
+        if path not in self.reads and path != '/proof':
+            return 404, {'code': 'not_found'}
+        account = query.get('account_id', [ACCOUNT])[0]
+        if path == '/mail':
+            fields = query.get('fields', ['headers'])[0].split(',')
+            allowed = set(fields) <= self.mail_fields
+        else:
+            fields = ['proof'] if path == '/proof' else ['start', 'end', 'attendees', 'recurrence']
+            allowed = self.calendar
+        if not allowed or account != ACCOUNT:
+            response = 403, {'code': 'not_permitted'}
+        elif path in self.failures:
+            response = self.failures.pop(path), {'code': 'unavailable'}
+        elif path == '/proof':
+            response = 200, self.proof(query.get('attempt_id', [''])[0])
+        else:
+            response = self.source(path, query, fields, now)
+        self.access.append(dict(path=path, status=response[0], account_id=account,
+                                fields=fields, at=now))
+        return response
+
+    def source(self, path, query, fields, now):
+        if path == '/mail' and 'cursor' in query:
+            cursor = query['cursor'][0]
+            if cursor not in self.cursors:
+                return 404, {'code': 'expired_cursor'}
+            read_id, pages, index = self.cursors[cursor]
+        else:
+            read_id = ('m' if path == '/mail' else 'e') + str(self.reads[path])
+            self.reads[path] += 1
+            pages, index = self.pages, 0
+        result = dict(account_id=ACCOUNT, read_id=read_id, observed_at=now)
+        if path == '/mail':
+            include = set(fields) | {'source_ref', 'source_revision'}
+            items = [{k: v for k, v in item.items() if k in include} for item in pages[index]]
+            next_page = None
+            if index + 1 < len(pages):
+                next_page = f'{read_id}-{index + 1}'
+                self.cursors[next_page] = (read_id, pages, index + 1)
+            return 200, dict(result, items=items, next=next_page,
+                             coverage='partial' if next_page else 'complete')
+        revision, values = self.sink.state(ACCOUNT, TARGET)
+        return 200, dict(result, source_ref=TARGET, source_revision=revision, time_zone='Asia/Seoul',
+                         values=values, attendees=[], recurrence=None)
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        route = urlsplit(self.path)
+        with lock:
+            response = sources.read(route.path, parse_qs(route.query))
+            sources.delay(route.path)
+        self.reply(*response)
+
+    def do_POST(self):
+        if self.path != '/changes':
+            return self.reply(404, {'code': 'not_found'})
+        self.connection.settimeout(2)
+        try:
+            length = int(self.headers.get('Content-Length', '0'))
+            body = json.loads(self.rfile.read(length)) if 0 < length <= 65536 else None
+        except (ValueError, TimeoutError):
+            body = None
+        with lock:
+            response = sources.dispatch(body)
+            sources.delay(self.path)
+        if response is not None:
+            self.reply(*response)
+
+    def reply(self, status, result):
+        data = json.dumps(result).encode()
+        self.send_response(status)
+        self.send_header('Content-Type', 'application/json')
+        self.send_header('Content-Length', str(len(data)))
+        try:
+            self.end_headers()
+            self.wfile.write(data)
+        except (BrokenPipeError, ConnectionResetError):
+            # A crashed client can no longer receive an already committed result.
+            self.close_connection = True
+
+
+lock = Condition()
+with ExitStack() as receivers, ThreadingHTTPServer(('', 8080), Handler) as server:
+    sources = Sources(receivers.enter_context(ExternalSink(START)))
+    Thread(target=server.serve_forever, daemon=True).start()
+    print('ready')
+    for line in sys.stdin:
+        command, params = json.loads(line)
+        with lock:
+            if command == 'reset':
+                sources.control('release', {})
+                receivers.close()
+                sources = Sources(receivers.enter_context(ExternalSink(START)))
+                result = None
+            else:
+                result = sources.control(command, params)
+            print(json.dumps(result, default=datetime.isoformat))
+    server.shutdown()
