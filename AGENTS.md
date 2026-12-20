@@ -18,6 +18,10 @@ Hearts is a Proactive Personal Agent. This repository is public.
 
 Edit `docs/implementation/plan.src.html`. Pack it with the html-plan runtime (`pack.mjs`) to produce `plan.html`. Then use the page's "Save graph · JSON" button to produce `dependencies.json`. The runtime is not in this repository. Its code inside `plan.html` is under the Apache License 2.0 in `docs/implementation/htmlplan-LICENSE`.
 
+## Work assignment
+
+[ADR 0009](docs/adr/0009-review-and-mac-work.md) assigns the work. A reviewer agent that did not write the change reviews each Issue. benjohnbill integrates: he inspects the surface and the evidence, and merges in dependency order. Do not take N01 (#6) or the device evidence V03, V05, V06 and V24 in a Linux session. A teammate with a Mac does them. Verify other iOS and macOS work with the macOS GitHub Actions workflows from N01 and N04.
+
 ## Public data
 
 Commit and post only sanitized evidence: method, revision, counts, verdict and references. Keep raw logs, recordings, message and calendar content, account identifiers, credentials and other personal data in private storage outside the repository. Record each experiment in its Issue: the hypothesis and expected result before the run, then the result and verdict.

@@ -28,7 +28,7 @@
       "N01",
       "N02"
     ],
-    "slots": "Start both native worktrees together. Reserve two agents and two reviewers before K01. Do not substitute sequential work.",
+    "slots": "Start N02 immediately after K01. A teammate with a Mac starts N01 when ready. N02 does not wait for N01 (ADR 0009).",
     "firstS00": "C04: first API test with independent receiver; C11: prove the effect without web; C12: web test; C15: web resume; C10: integrated replay.",
     "sharedOwners": "K00 root, Compose files and allowed paths; K01 core contracts and receivers; K09 remaining handoffs; K03 bootstrap, register(registry) discovery and migration index; K10 lock order, row security variables, prevention store and outbox; C00 web build; N01 Xcode and five package slots; N02 Gradle, five module slots and manifest.",
     "migrations": "Keep changes in server/migrations/<ID> with a manifest that declares depends_on. K03 orders them. The schema owner serializes edits to the same table. Test empty and prior databases.",
