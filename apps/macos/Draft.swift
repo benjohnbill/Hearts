@@ -1,4 +1,5 @@
 import AppKit
+import ApplicationServices
 
 struct DraftScope: Equatable {
     let window: String
@@ -17,18 +18,22 @@ struct Desktop: Encodable {
 
 @MainActor
 final class DraftObserver {
+    enum Destination { case deviceOnly, control }
+    private let destination: Destination
     private let current: () -> DraftScope?
     private let read: (DraftScope) -> NSAttributedString?
     private(set) var scope: DraftScope?
     private(set) var attachmentMissing: Bool?
 
-    init(current: @escaping () -> DraftScope?, read: @escaping (DraftScope) -> NSAttributedString?) {
+    init(destination: Destination = .deviceOnly, current: @escaping () -> DraftScope?,
+         read: @escaping (DraftScope) -> NSAttributedString?) {
+        self.destination = destination
         self.current = current
         self.read = read
     }
 
     var desktop: Desktop? {
-        guard let scope, let attachmentMissing else { return nil }
+        guard destination == .control, let scope, let attachmentMissing, current() == scope else { return nil }
         return Desktop(window_id: scope.window, input_id: scope.input, attachment_missing: attachmentMissing)
     }
 
@@ -49,12 +54,14 @@ final class DraftObserver {
             return
         }
         var missing = true
-        draft.enumerateAttribute(.attachment, in: NSRange(location: 0, length: draft.length)) { value, _, stop in
-            if value != nil {
+        let attachment = NSAttributedString.Key(kAXAttachmentTextAttribute)
+        draft.enumerateAttributes(in: NSRange(location: 0, length: draft.length)) { attributes, _, stop in
+            if attributes[.attachment] != nil || attributes[attachment] != nil {
                 missing = false
                 stop.pointee = true
             }
         }
-        attachmentMissing = missing
+        // An unannotated replacement character is not proof of absence.
+        attachmentMissing = missing && draft.string.contains("\u{fffc}") ? nil : missing
     }
 }

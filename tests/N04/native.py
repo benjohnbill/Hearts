@@ -23,14 +23,17 @@ def run(case):
         jobs = github(f"runs/{match['id']}/jobs")
         native = next(job for job in jobs['jobs'] if job['name'] == 'native' and 'macos-15' in job['labels'])
         assert native['conclusion'] == 'success'
-        assert f'{case.title()} native case' in {s['name'] for s in native['steps'] if s['conclusion'] == 'success'}
+        passed = {s['name'] for s in native['steps'] if s['conclusion'] == 'success'}
+        assert {'Build macOS helper', f'{case.title()} native case'} <= passed
         print('Native evidence:', match['html_url'], revision, case)
         return None
 
     output = Path(os.environ['HEARTS_FIXTURE']) / case
     sources = [p for p in Path('apps/macos').glob('*.swift') if p.name != 'main.swift']
     subprocess.run(['swiftc', '-parse-as-library', *sources, f'tests/N04/{case}.swift', '-o', output], check=True)
-    result = subprocess.run([output], capture_output=True)
+    # Native code has no network route; only the separate contract harness uses loopback.
+    profile = '(version 1) (allow default) (deny network-outbound (remote ip "*:*"))'
+    result = subprocess.run(['/usr/bin/sandbox-exec', '-p', profile, output], capture_output=True)
     if result.returncode:
         print(f'{case} native case failed: {result.returncode}')
         if result.returncode == 1:
