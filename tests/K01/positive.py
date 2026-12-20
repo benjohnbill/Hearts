@@ -65,3 +65,19 @@ with ClientAPI(now, authority) as api:
     status, decision = request(api.url, step + '/approval')
     assert status == 200 and decision['approval_id'] == 'a42'
     assert read_v1(json.dumps(decision).encode()) == ('move-42', 1, 'single_total')
+
+with ClientAPI(now, authority) as api:
+    api.publish(dict(proposal, grant=dict(proposal['grant'], caption='권한'),
+                     change=dict(proposal['change'], display_hint='compact')))
+    api.publish(approval)
+    assert request(api.url, card)[1]['change']['after']['end'] == '2027-01-12T17:00:00+09:00'
+    assert request(api.url, step + '/approval')[0] == 200
+    assert request(api.url, card + '/responses', response)[0] == 200
+
+with ClientAPI(now, authority) as api:
+    suppression = {k: v for k, v in proposal.items() if k not in ('proposal_id', 'proposal_revision', 'change')}
+    suppression['decision'] = 'suppress'
+    api.publish(suppression)
+    assert read_v1(encode('H03', suppression)) == (None, None, 'suppress')
+    assert request(api.url, card)[0] == 404
+    assert request(api.url, card + '/responses', response)[0] == 404

@@ -14,7 +14,7 @@ def read_v1(wire: bytes) -> tuple:
         case 'H03':
             if record['decision'] == 'defer' and not record.get('wake_on'):
                 raise ValueError('missing wake condition')
-            return record['proposal_id'], record['proposal_revision'], record['decision']
+            return record.get('proposal_id'), record.get('proposal_revision'), record['decision']
         case 'H04':
             if record['response'] == 'later' and not record.get('wake_at'):
                 raise ValueError('missing requested time')
@@ -24,6 +24,9 @@ def read_v1(wire: bytes) -> tuple:
                 raise ValueError('unknown intent')
             return record['operation_key'], record['operation_revision'], record['intent']
         case 'H07':
+            if record['state'] not in ('running', 'waiting', 'pending', 'partial', 'stopped',
+                                       'failed', 'not_applied', 'succeeded'):
+                raise ValueError('unknown progress state')
             if record['state_revision'] < 1:
                 raise ValueError('invalid state revision')
             return record['task_id'], record['step_id'], record['state_revision'], record['state']

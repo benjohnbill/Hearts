@@ -20,6 +20,10 @@ def _validator(handoff):
     return Draft202012Validator({**_SCHEMA, '$ref': f'#/$defs/{handoff}'}, format_checker=_FORMATS)
 
 
+def same_terms(definition: str, left: dict, right: dict) -> bool:
+    """Compare known grant/change terms, including the entire before/after values."""
+    return all(left.get(k) == right.get(k) for k in _SCHEMA['$defs'][definition]['properties'])
+
 def validate(handoff: str, record: dict) -> None:
     _validator(handoff).validate(record)
 

@@ -10,7 +10,7 @@ from urllib.parse import unquote
 
 from jsonschema import ValidationError
 
-from contracts.core import validate
+from contracts.core import same_terms, validate
 from tests.receiver import Loopback, error
 
 
@@ -36,13 +36,18 @@ class ClientAPI(Loopback):
 
     def _allowed(self, record):
         grant = record['grant']
+        if 'change' in record:
+            change = record['change']
+            if (change['account_id'] not in self.authority['accounts']
+                    or any(field not in grant['allowed_fields'] for side in ('before', 'after')
+                           for field in change[side])):
+                return False
         return (all(record[k] == self.authority[k] for k in ('requester_id', 'owner_id', 'agent_id', 'roles'))
                 and record['device_session'] in self.authority['device_sessions']
-                and grant in self.authority['grants']
+                and any(same_terms('Grant', grant, approved) for approved in self.authority['grants'])
                 and datetime.fromisoformat(grant['valid_from']) <= self.now < datetime.fromisoformat(grant['valid_until'])
                 and all(s['owner_id'] == record['owner_id'] and s['account_id'] in self.authority['accounts']
-                        for s in record.get('evidence', []))
-                and ('change' not in record or record['change']['account_id'] in self.authority['accounts']))
+                        for s in record.get('evidence', [])))
 
     def publish(self, record: dict) -> None:
         kind = record.get('handoff')
@@ -61,9 +66,16 @@ class ClientAPI(Loopback):
                 raise ValueError('conflicting progress')
             revisions[revision] = deepcopy(record)
             return
+        if 'proposal_id' not in record:
+            return  # No client card for an intervention without a Proposal.
         previous = self.proposals.get(record['proposal_id'])
         if not previous or record['proposal_revision'] > previous['proposal_revision']:
             self.proposals[record['proposal_id']] = deepcopy(record)
+
+    def _open(self, proposal):
+        revision = proposal['proposal_id'], proposal['proposal_revision']
+        return (revision not in self.closed
+                and ('expires_at' not in proposal or self.now < datetime.fromisoformat(proposal['expires_at'])))
 
     def _current(self, approval):
         start = datetime.fromisoformat(approval['approved_at'])
@@ -74,8 +86,9 @@ class ClientAPI(Loopback):
             return True
         proposal = self.proposals.get(approval['proposal_id'])
         return (proposal is not None and self._allowed(proposal) and not proposal.get('questions')
-                and all(approval[k] == proposal.get(k) for k in ('proposal_revision', 'change', 'evidence'))
-                and ('expires_at' not in proposal or self.now < datetime.fromisoformat(proposal['expires_at'])))
+                and all(approval[k] == proposal.get(k) for k in ('proposal_revision', 'evidence'))
+                and same_terms('Change', approval['change'], proposal.get('change', {}))
+                and self._open(proposal))
     def receive(self, method: str, path: str, session: str | None, body: dict | None):
         try:
             status, result = self._route(method, path, session, body)
@@ -119,12 +132,14 @@ class ClientAPI(Loopback):
         proposal = self.proposals.get(parts[3])
         if not proposal or not self._allowed(proposal):
             return error(404, 'not_found')
+        if not self._open(proposal):
+            return error(409, 'stale_revision')
         if method == 'GET' and len(parts) == 4:
             return 200, dict(proposal, device_session=session)
         if method == 'POST' and parts[4:] == ['responses']:
             validate('H04', body)
             if (not self._allowed(body) or body['device_session'] != session
-                    or body['grant'] != proposal['grant']
+                    or not same_terms('Grant', body['grant'], proposal['grant'])
                     or body['respondent_id'] != self.authority['requester_id']):
                 return error(403, 'not_permitted')
             if (body['proposal_id'] != parts[3] or body['proposal_revision'] != proposal['proposal_revision']
@@ -133,7 +148,7 @@ class ClientAPI(Loopback):
             revision = body['proposal_id'], body['proposal_revision']
             choice = revision, body['response'], body['scope']
             previous = self.responses.get(body['response_id'])
-            if (previous and choice != previous) or (revision in self.closed and choice not in self.applied):
+            if previous and choice != previous:
                 return error(409, 'stale_revision')
             duplicate = choice in self.applied
             self.responses[body['response_id']] = choice

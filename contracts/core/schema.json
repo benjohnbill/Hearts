@@ -118,7 +118,8 @@
       "properties": {
         "handoff": {"const": "H07"}, "attempt_id": {"$ref": "#/$defs/Id"},
         "state_revision": {"$ref": "#/$defs/Revision"}, "assignment_revision": {"$ref": "#/$defs/Revision"},
-        "state": {"$ref": "#/$defs/Id"}, "checkpoint": {"$ref": "#/$defs/Id"},
+        "state": {"enum": ["running", "waiting", "pending", "partial", "stopped", "failed", "not_applied", "succeeded"]},
+        "checkpoint": {"$ref": "#/$defs/Id"},
         "control_holder": {"$ref": "#/$defs/Id"},
         "wait_reason": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/Id"}]},
         "next_check": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/Time"}]}

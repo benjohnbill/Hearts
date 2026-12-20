@@ -141,3 +141,68 @@ with ClientAPI(now, authority) as api:
     api.now = now + timedelta(days=1)
     assert request(api.url, card)[0] == 404
     assert request(api.url, submit, answer)[0] != 200
+
+for kind, path in [('H03', card), ('H06', approval_path)]:
+    for side in ('before', 'after'):
+        with ClientAPI(now, authority) as api:
+            record = examples[kind]
+            change = record['change']
+            ungranted = {**change, side: dict(change[side], location='ungranted')}
+            try:
+                api.publish(dict(record, change=ungranted))
+            except PermissionError:
+                assert request(api.url, path)[0] == 404
+            else:
+                raise AssertionError(f'{kind} exposed an ungranted {side} field')
+
+for closed_by in ('deadline', 'reject_once'):
+    with ClientAPI(now, authority) as api:
+        api.publish(dict(proposal, expires_at=(now + timedelta(minutes=1)).isoformat()))
+        api.publish(examples['H06'])
+        assert request(api.url, approval_path)[0] == 200
+        if closed_by == 'deadline':
+            api.now += timedelta(minutes=1)
+        else:
+            assert request(api.url, submit, dict(answer, response='reject_once'))[0] == 200
+        assert request(api.url, submit, dict(answer, response_id='retry'))[0] == 409
+        assert request(api.url, approval_path)[0] == 409
+        assert request(api.url, card)[0] == 409
+
+future = dict(pending, state_revision=10, state='future_state')
+rejects('H07', future)
+with ClientAPI(now, authority) as api:
+    api.publish(complete)
+    try:
+        api.publish(future)
+    except ValidationError:
+        assert request(api.url, step)[1]['state'] == 'succeeded'
+    else:
+        raise AssertionError('unknown progress replaced the current state')
+    client = Progress(api.url)
+    client.deliver(complete)
+    try:
+        client.deliver(future)
+    except ValueError:
+        assert client.current['state_revision'] == 9
+    else:
+        raise AssertionError('old client advanced to an unsupported state')
+
+observer = ExternalSink(now)
+with observer:
+    observer.seed(*target, 7, {'marker': 'old'})
+    assert request(observer.url, '/changes', delivery)[0] == 200
+    assert observer.counts() is None
+    assert observer.state(*target) == (8, {'marker': 'new'})
+    assert [effect.attempt_id for effect in observer.effects] == ['send-1']
+
+with observer:
+    assert observer.counts() == (0, 0, 0)
+    assert request(observer.url, '/attempts', delivery)[0] == 200
+    assert observer.counts() == (1, 0, 0)
+
+with observer:
+    observer.seed(*target, 7, {'marker': 'old'})
+    assert request(observer.url, '/attempts', dict(delivery, operation_key='other'))[0] == 200
+    assert request(observer.url, '/changes', delivery)[0] == 200
+    assert observer.counts() is None
+    assert len(observer.effects) == 1

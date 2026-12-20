@@ -5,6 +5,7 @@ the product has no route to the evaluator's history.
 """
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Self
 
 from tests.receiver import Loopback, error
 
@@ -28,6 +29,14 @@ class ExternalSink(Loopback):
         self.arrivals: list[Event] = []
         self.effects: list[Event] = []
         self._targets: dict[tuple[str, str], tuple[int, dict]] = {}
+
+    def __enter__(self) -> Self:
+        # A new observation window cannot inherit dispatch evidence or gaps.
+        self.attempts.clear()
+        self.arrivals.clear()
+        self.effects.clear()
+        self._gap = False
+        return super().__enter__()
 
     def seed(self, account_id: str, target: str, revision: int, value: dict) -> None:
         self._targets[account_id, target] = revision, value
@@ -61,6 +70,10 @@ class ExternalSink(Loopback):
             self.attempts.append(event)
             return 200, {'outcome': 'received'}
         self.arrivals.append(event)
+        if not any(attempt.attempt_id == event.attempt_id and attempt.operation_key == event.operation_key
+                   and attempt.account_id == event.account_id and attempt.target == event.target
+                   for attempt in reversed(self.attempts)):
+            self.mark_gap()
         key = event.account_id, event.target
         if key not in self._targets:
             return error(404, 'not_found')
