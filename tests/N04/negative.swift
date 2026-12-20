@@ -99,6 +99,11 @@ struct Negative {
         let panel = ObservationPanel(select: { ("Slow draft", slow) })
         panel.startButton.performClick(nil)
         let deadline = Date().addingTimeInterval(3)
+        while !panel.status.stringValue.contains("Slow draft") {
+            precondition(Date() < deadline)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        }
+        panel.startButton.performClick(nil)
         while stalled.wait(timeout: .now()) != .success {
             precondition(Date() < deadline)
             RunLoop.main.run(until: Date().addingTimeInterval(0.01))

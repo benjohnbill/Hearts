@@ -27,10 +27,23 @@ struct Positive {
         let richText = DraftObserver(current: { selected }, read: { _ in attached })
         richText.start()
         precondition(richText.attachmentMissing == false)
-        let local = DraftObserver(current: { selected }, read: { _ in NSAttributedString(string: "Deadline") })
-        let panel = ObservationPanel(select: { ("Draft A", local) })
+        let bodyRead = DispatchSemaphore(value: 0)
+        let local = DraftObserver(current: { selected }, read: { _ in
+            bodyRead.signal()
+            return NSAttributedString(string: "Deadline")
+        })
+        let panel = ObservationPanel(select: { ("Draft A · 본문", local) })
         panel.startButton.performClick(nil)
         let deadline = Date().addingTimeInterval(3)
+        while !panel.status.stringValue.contains("Draft A · 본문") {
+            precondition(Date() < deadline)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        }
+        if bodyRead.wait(timeout: .now() + 0.1) == .success {
+            print("Discovery read the draft before confirmation")
+            exit(1)
+        }
+        panel.startButton.performClick(nil)
         while !panel.status.stringValue.contains("첨부 파일이 없어요") {
             precondition(Date() < deadline)
             RunLoop.main.run(until: Date().addingTimeInterval(0.01))
