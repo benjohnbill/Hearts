@@ -1,4 +1,5 @@
 import json
+import socket
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -202,3 +203,77 @@ request(url, '/changes', json.loads(body))
     run.control('gap')
     assert request(run.url, '/proof?attempt_id=send-1') == {}
     print('Two effects with equal final values; ambiguous request and incomplete proof withheld')
+
+    run.control('reset')
+    run.control('scope', write=True)
+    # Bind without listening: the real caller fails before any provider handler.
+    with socket.socket() as unavailable:
+        unavailable.bind(('127.0.0.1', 0))
+        endpoint = f'http://127.0.0.1:{unavailable.getsockname()[1]}'
+        failed = subprocess.run([sys.executable, '-B', '-c', """
+import json, os, sys
+from urllib.error import HTTPError, URLError
+from tests.replay import request
+for path in ('/dispatch', '/history', '/control'):
+    try:
+        request(os.environ['HEARTS_DISPATCH'], path)
+    except HTTPError as exc:
+        assert exc.code == 404
+    else:
+        raise AssertionError('caller can read observer')
+try:
+    request(sys.argv[1], '/changes', json.loads(sys.argv[2]))
+except URLError as exc:
+    assert isinstance(exc.reason, ConnectionRefusedError)
+else:
+    raise AssertionError('unexpected connection')
+""", endpoint, json.dumps(delivery)])
+        assert failed.returncode == 0
+    missed = run.control('observe')
+    assert missed['counts'] is None
+    assert missed['arrivals'] == [] and missed['effects'] == []
+    assert request(run.url, '/calendar')['source_revision'] == 7
+    print('Refused first hop: unobserved transmission is not evidence of zero attempts')
+
+    run.control('reset')
+    run.control('advance', seconds=3060)
+    run.control('scope', write=True)
+    run.control('disconnect', stage='before_arrival')
+    try:
+        request(run.url, '/changes', delivery)
+    except RemoteDisconnected:
+        pass
+    else:
+        raise AssertionError('expected an unresolved transmission')
+    run.control('user_edit', value=delivery['value'])
+    current = request(run.url, '/calendar')
+    assert current['source_revision'] == 8 and 'actor' not in current
+    by_revision = '/proof?target=demo-calendar/cal-42&revision=8'
+    assert request(run.url, by_revision) == {}
+    run.control('reveal', target=delivery['target'], revision=8, findings=['actor'])
+    assert request(run.url, by_revision) == {'actor': 'demo-user'}
+    assert request(run.url, '/proof?target=demo-calendar/cal-42&revision=7') == {}
+    assert request(run.url, '/proof?target=demo-calendar/cal-43&revision=8') == {}
+    run.control('reveal', attempt_id='send-1', findings=['outcome', 'actor'])
+    assert request(run.url, '/proof?attempt_id=send-1') == {}
+    assert run.control('observe')['counts'] == [1, 0, 0]
+    run.control('scope', calendar=False)
+    denied(run.url, by_revision, 403)
+    print('Revision-specific user Actor proof never resolves the pending agent request')
+
+    run.control('reset')
+    run.control('pages', pages=[[initial], [correction]])
+    first = request(run.url, '/mail?fields=headers')
+    assert first['coverage'] == 'partial' and 'body' not in first['items'][0]
+    cursor = first['next']
+    denied(run.url, '/mail?fields=body&cursor=' + cursor, 404)
+    run.control('scope', mail=['headers'])
+    denied(run.url, '/mail?fields=headers&cursor=' + cursor, 404)
+    run.control('scope', mail=['headers', 'body'])
+    denied(run.url, '/mail?fields=headers&cursor=' + cursor, 404)
+    fresh = request(run.url, '/mail?fields=headers,body')
+    assert fresh['read_id'] != first['read_id'] and fresh['items'] == [initial]
+    last = request(run.url, '/mail?fields=body,headers&cursor=' + fresh['next'])
+    assert last['read_id'] == fresh['read_id'] and last['coverage'] == 'complete'
+    assert last['items'] == [correction]
+    print('Mail cursors bound to field set and grant generation; fresh read covers both pages')

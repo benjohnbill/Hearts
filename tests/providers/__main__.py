@@ -51,7 +51,10 @@ class Sources:
     def control(self, command, params):
         if command == 'scope':
             if 'mail' in params:
-                self.mail_fields = set(params['mail'])
+                allowed = set(params['mail'])
+                if allowed != self.mail_fields:
+                    self.cursors.clear()
+                    self.mail_fields = allowed
             if 'calendar' in params:
                 self.calendar = params['calendar']
             if 'write' in params:
@@ -90,7 +93,9 @@ class Sources:
             else:
                 self.outcomes[attempt] = 'not_applied'
         elif command == 'reveal':
-            self.disclose[params['attempt_id']] = params['findings']
+            key = (params['attempt_id'] if 'attempt_id' in params
+                   else (params['target'], str(params['revision'])))
+            self.disclose[key] = params['findings']
         elif command == 'gap':
             self.sink.mark_gap()
         elif command == 'observe':
@@ -130,7 +135,15 @@ class Sources:
                                      before=before, revision=result['revision']))
         return status, result
 
-    def proof(self, attempt):
+    def proof(self, query):
+        if 'attempt_id' not in query:
+            key = query.get('target', [''])[0], query.get('revision', [''])[0]
+            if 'actor' in self.disclose.get(key, ()):
+                for record in self.user_edits:
+                    if (record['target'], str(record['revision'])) == key:
+                        return {'actor': record['actor']}
+            return {}
+        attempt = query['attempt_id'][0]
         if attempt not in self.outcomes:
             return {}
         findings = {}
@@ -175,7 +188,7 @@ class Sources:
         elif path in self.failures:
             response = self.failures.pop(path), {'code': 'unavailable'}
         elif path == '/proof':
-            response = 200, self.proof(query.get('attempt_id', [''])[0])
+            response = 200, self.proof(query)
         else:
             response = self.source(path, query, fields, now)
         self.access.append(dict(path=path, status=response[0], account_id=account,
@@ -184,7 +197,7 @@ class Sources:
 
     def source(self, path, query, fields, now):
         if path == '/mail' and 'cursor' in query:
-            cursor = query['cursor'][0]
+            cursor = query['cursor'][0], frozenset(fields)
             if cursor not in self.cursors:
                 return 404, {'code': 'expired_cursor'}
             read_id, pages, index = self.cursors[cursor]
@@ -199,7 +212,7 @@ class Sources:
             next_page = None
             if index + 1 < len(pages):
                 next_page = f'{read_id}-{index + 1}'
-                self.cursors[next_page] = (read_id, pages, index + 1)
+                self.cursors[next_page, frozenset(fields)] = (read_id, pages, index + 1)
             return 200, dict(result, items=items, next=next_page,
                              coverage='partial' if next_page else 'complete')
         revision, values = self.sink.state(ACCOUNT, TARGET)
