@@ -1,6 +1,7 @@
 package app.hearts.android
 
 import android.net.Uri
+import androidx.lifecycle.ViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -23,8 +24,46 @@ internal class Unsupported : IOException()
 private val envelope = arrayOf("contract_version", "required_extensions", "requester_id", "owner_id",
     "agent_id", "roles", "device_session", "grant")
 
+// Compare the v1 terms, not the encoding or future optional presentation fields.
+// The contents of before/after are the actual change, not optional metadata.
+private val identity = listOf("requester_id", "owner_id", "agent_id", "roles", "device_session", "grant")
+private val terms = mapOf(
+    "H03" to identity + listOf("origin", "reason", "evidence", "decision", "wake_on", "expires_at",
+        "opportunity_id", "task_id", "proposal_id", "proposal_revision", "change", "questions",
+        "missing_permissions", "limits", "status"),
+    "H07" to identity + listOf("task_id", "step_id", "operation_key", "attempt_id", "state_revision",
+        "assignment_revision", "state", "checkpoint", "control_holder", "wait_reason", "next_check"),
+    "grant" to listOf("consent_version", "purpose", "audience", "channel", "allowed_fields",
+        "destination", "valid_from", "valid_until"),
+    "change" to listOf("action", "account_id", "target", "target_revision", "before", "after",
+        "time_zone", "recipients", "cost", "effects", "reversible"),
+    "cost" to listOf("amount", "unit"),
+    "evidence" to listOf("owner_id", "account_id", "source_ref", "source_revision", "corrects")
+)
+
+private fun sameTerms(section: String?, left: Any?, right: Any?): Boolean = when {
+    left is JSONArray && right is JSONArray -> left.length() == right.length() &&
+        (0 until left.length()).all { sameTerms(section, left.get(it), right.get(it)) }
+    left is JSONObject && right is JSONObject -> {
+        val fields = terms[section]
+        if (fields != null) fields.all { sameTerms(it, left.opt(it), right.opt(it)) }
+        else left.length() == right.length() && left.keys().asSequence().all {
+            right.has(it) && sameTerms(null, left.get(it), right.get(it))
+        }
+    }
+    left == null || right == null -> left === right
+    else -> left == right
+}
+
+// One Activity owns a single device session, task and step. Keep the watermark across
+// configuration changes without saving the record in a persistent Bundle.
+internal class StepHistory : ViewModel() {
+    var applied: JSONObject? = null
+}
+
 internal class Client(private val endpoint: String, private val session: String, val proposal: String,
-                      val task: String?, val step: String?, private val now: () -> OffsetDateTime) {
+                      val task: String?, val step: String?, private val history: StepHistory,
+                      private val now: () -> OffsetDateTime) {
     private val card = "proposals/${Uri.encode(proposal)}"
 
     private class Rejected(val code: Int) : IOException()
@@ -70,20 +109,18 @@ internal class Client(private val endpoint: String, private val session: String,
 
     // One client belongs to exactly one session and (task, step). A history read reconciles
     // a missed revision; delayed snapshots cannot restore controls for an older attempt.
-    private var applied: JSONObject? = null
-
     suspend fun progress(): JSONObject {
         val current = stepRecord(JSONObject(request(stepPath)), "H07")
-        val history = JSONArray(request("$stepPath/history"))
-        val latest = stepRecord(history.getJSONObject(history.length() - 1), "H07")
+        val records = JSONArray(request("$stepPath/history"))
+        val latest = stepRecord(records.getJSONObject(records.length() - 1), "H07")
         val revision = latest.getLong("state_revision")
-        for (observed in listOfNotNull(current, applied)) {
+        for (observed in listOfNotNull(current, history.applied)) {
             val previous = observed.getLong("state_revision")
-            if (revision < previous || (revision == previous && latest.toString() != observed.toString())) {
+            if (revision < previous || (revision == previous && !sameTerms("H07", latest, observed))) {
                 throw IOException()
             }
         }
-        applied = latest
+        history.applied = latest
         return latest
     }
 
@@ -113,7 +150,7 @@ internal class Client(private val endpoint: String, private val session: String,
     // Return a replacement instead of applying the decision to anything but the displayed terms.
     suspend fun respond(item: Proposal, end: String?): Proposal? {
         val latest = current()
-        if (item.record.toString() != latest.record.toString()) return latest
+        if (!sameTerms("H03", item.record, latest.record)) return latest
         require(if (end == null) latest.canApprove else latest.needsEnd)
         val responseId = UUID.randomUUID().toString()
         val body = JSONObject(item.record, envelope)
@@ -143,11 +180,12 @@ internal class Proposal(val record: JSONObject) {
         val times = change.getJSONObject(side)
         fun local(key: String) = OffsetDateTime.parse(times.getString(key)).atZoneSameInstant(zone)
         val start = local("start")
-        val stamp = DateTimeFormatter.ofPattern("uuuu.MM.dd HH:mm")
-        if (times.isNull("end")) return start.format(stamp) + " · 종료 미정"
+        val date = DateTimeFormatter.ofPattern("uuuu.MM.dd")
+        val from = "${start.format(date)} ${start.toLocalTime()}"
+        if (times.isNull("end")) return "$from · 종료 미정"
         val end = local("end")
-        return start.format(stamp) + "–" + end.format(if (start.toLocalDate() == end.toLocalDate())
-            DateTimeFormatter.ofPattern("HH:mm") else stamp)
+        val day = if (start.toLocalDate() == end.toLocalDate()) "" else "${end.format(date)} "
+        return "$from–$day${end.toLocalTime()}"
     }
     val before = range("before")
     val after = range("after")

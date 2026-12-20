@@ -1,6 +1,6 @@
 from android import ClientAPI, authority, examples, find, install, now, phone, screen, shell, tap
 
-from replay import late_progress, unknown
+from replay import late_progress, precision, unknown
 
 install()
 with ClientAPI(now, authority) as api:
@@ -27,6 +27,22 @@ with ClientAPI(now, authority) as api:
         assert decision == (('p42', 2), 'edit', 'displayed_change')
         assert correction == {'end': '2027-01-13T00:30:00+09:00'}
         assert [r.status for r in api.requests if r.method == 'POST'] == [200]
-print('Android: corrected start, no assumed end, zero stale responses')
+        corrected = examples['corrected']
+        complete = dict(corrected['change'], after=dict(corrected['change']['after'], **correction))
+        api.publish(dict(corrected, proposal_revision=3, change=complete, questions=[],
+                         status='결정 대기', missing_permissions=[], grant=authority['grants'][1]))
+        tap('목록으로')
+        find('결정할 일')
+        assert any('일정 시간 변경' in node['text'] for node in screen()), 'replacement not listed'
+        tap('일정 시간 변경')
+        find('17:00', '2027.01.13 00:30', '변경안 승인', scroll=True)
+        assert len(api.responses) == 1
+        tap('변경안 승인')
+        find('승인 응답을 보냈어요')
+        assert [receipt[0] for receipt in api.responses.values()] == [
+            (('p42', 2), 'edit', 'displayed_change'), (('p42', 3), 'approve', 'displayed_change')]
+        assert [r.status for r in api.requests if r.method == 'POST'] == [200, 200]
+print('Android: 1 end correction, 1 explicit replacement approval, zero stale responses')
 unknown()
 late_progress()
+precision()

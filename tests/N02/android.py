@@ -1,12 +1,15 @@
 """Run only on a disposable HeartsN02 AVD, port 5580, private adb server 15037.
 
-Put adb on PATH, set JAVA_HOME and ANDROID_HOME, then make case ID=N02.
+Use API 36 Google APIs with TalkBack 16 (default focus color and gestures),
+-no-window -no-audio, portrait 390x844 mdpi. Put adb on PATH with access to the
+private emulator console, set JAVA_HOME and ANDROID_HOME, then make case ID=N02.
 No USB, default server, cloud device or desktop window is used.
 """
 import json
 import os
 import re
 import shutil
+import struct
 import subprocess
 import time
 from contextlib import contextmanager
@@ -68,13 +71,65 @@ def phone(api, *, task=False):
         adb('reverse', '--remove', 'tcp:' + port)
 
 
-def stop_with_talkback():
+def center(node):
+    left, top, right, bottom = map(int, re.findall(r'\d+', node['bounds']))
+    return (left + right) // 2, (top + bottom) // 2
+
+
+def physical_point(point):
+    # `input tap` bypasses touch exploration. The emulator touchscreen uses
+    # physical display coordinates, even when Android overrides the resolution.
+    physical, *overrides = re.findall(r'(\d+)x(\d+)', shell('wm', 'size'))
+    logical = overrides[-1] if overrides else physical
+    return [str(v * int(p) // int(l)) for v, p, l in zip(point, physical, logical)]
+
+
+@contextmanager
+def touch(coords):
+    assert b'OK' in adb('emu', 'event', 'mouse', *coords, '0', '1')
+    try:
+        yield
+    finally:
+        assert b'OK' in adb('emu', 'event', 'mouse', *coords, '0', '0')
+
+
+def await_focus(bounds):
+    left, top, right, bottom = bounds
+    x, y = (left + right) // 2, (top + bottom) // 2
+    edges = ((left + 1, y), (right - 2, y), (x, top + 1), (x, bottom - 2))
+    end = time.monotonic() + 12
+    while not focus_ring(edges):
+        assert time.monotonic() < end, 'TalkBack did not move accessibility focus'
+
+
+def focus_ring(edges):
+    # UIAutomator would suspend services here. Check TalkBack's green focus
+    # indicator on all four edges of the accessible button instead.
+    frame = adb('exec-out', 'screencap')
+    width, height, fmt = struct.unpack_from('<III', frame)
+    assert fmt == 1 and len(frame) == width * height * 4 + 16
+    for px, py in edges:
+        red, green, blue = struct.unpack_from('BBB', frame, 16 + (py * width + px) * 4)
+        if green <= max(red, blue) + 60:
+            return False
+    return True
+
+
+def stop_with_talkback(api):
     # The disposable Google APIs image includes TalkBack. Never replace an existing service.
     assert shell('getprop', 'ro.boot.qemu.avd_name') == 'HeartsN02'
     settings = ('enabled_accessibility_services', 'accessibility_enabled', 'touch_exploration_enabled')
     previous = {key: shell('settings', 'get', 'secure', key) for key in settings}
     assert previous[settings[0]] in ('', 'null')
     service = 'com.google.android.marvin.talkback/.TalkBackService'
+    # Identify the control by its accessible text, never by a fixed screen location.
+    nodes = screen()
+    x, y = center(next(n for n in nodes if n['text'] == '작업 중지'))
+    heading = center(next(n for n in nodes if n['text'] == '작업 상태' and n['clickable'] == 'false'))
+    first = next(n for n in nodes if n['text'])
+    stop = next((l, t, r, b) for l, t, r, b in (
+        map(int, re.findall(r'\d+', n['bounds'])) for n in nodes if n['clickable'] == 'true'
+    ) if l < x < r and t < y < b)
     try:
         shell('settings', 'put', 'secure', settings[0], service)
         shell('settings', 'put', 'secure', settings[1], '1')
@@ -90,10 +145,21 @@ def stop_with_talkback():
         focus = next(line for line in shell('dumpsys', 'window').splitlines() if 'mCurrentFocus=' in line)
         if 'com.google.android.permissioncontroller' in focus:
             shell('input', 'keyevent', 'KEYCODE_BACK')
-        # Accessibility tree dumps suspend services. Use keyboard focus while the reader is active.
-        shell('input', 'keyevent', 'KEYCODE_TAB')
-        shell('input', 'keyevent', 'KEYCODE_TAB')
-        shell('input', 'keyevent', 'KEYCODE_ENTER')
+        # Binding precedes the reader's initial focus event, which otherwise
+        # steals focus back from the first touch.
+        await_focus(tuple(map(int, re.findall(r'\d+', first['bounds']))))
+        with touch(physical_point((x, y))):
+            await_focus(stop)
+        assert all(r.method == 'GET' for r in api.requests)
+        # Double-tap on a non-actionable heading, not on the button. Only the
+        # screen reader can activate the accessibility-focused Stop this way.
+        point = physical_point(heading)
+        for down in ('1', '0', '1', '0'):
+            assert b'OK' in adb('emu', 'event', 'mouse', *point, '0', down)
+        end = time.monotonic() + 10
+        while all(r.method == 'GET' for r in api.requests) and time.monotonic() < end:
+            time.sleep(.1)
+        assert any(r.method == 'POST' for r in api.requests), 'missing TalkBack activation'
         assert 'Bound services:{Service[label=TalkBack' in shell('dumpsys', 'accessibility')
     finally:
         for key, value in previous.items():
@@ -128,5 +194,4 @@ def find(*labels, scroll=False):
 def tap(text):
     node = find(text, scroll=True)
     assert node['enabled'] == 'true'
-    left, top, right, bottom = map(int, re.findall(r'\d+', node['bounds']))
-    shell('input', 'tap', str((left + right) // 2), str((top + bottom) // 2))
+    shell('input', 'tap', *map(str, center(node)))

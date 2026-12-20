@@ -1,6 +1,6 @@
 from android import ClientAPI, authority, examples, find, install, now, phone, screen, tap
 
-from replay import progress
+from replay import metadata, progress
 
 install()
 with ClientAPI(now, authority) as api:
@@ -25,3 +25,4 @@ with ClientAPI(now, authority) as api:
             expected['respondent_id'], expected['responded_at'], None, None, None)}
 print('Android: view 0 responses, explicit approval 1 matching K01 receipt')
 progress()
+metadata()

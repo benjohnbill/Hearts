@@ -7,6 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
@@ -27,6 +28,7 @@ import java.time.DateTimeException
 
 class MainActivity : ComponentActivity() {
     private var visit by mutableIntStateOf(0)
+    private val history by viewModels<StepHistory>()
 
     override fun onResume() {
         super.onResume()
@@ -41,7 +43,8 @@ class MainActivity : ComponentActivity() {
         val proposal = intent.getStringExtra("proposal")
         // K01 provisions synthetic sessions. Never accept a server URL or a live credential from a link.
         val client = if (BuildConfig.DEBUG && port in 1..65535 && session != null && proposal != null)
-            Client("http://127.0.0.1:$port", session, proposal, intent.getStringExtra("task"), intent.getStringExtra("step")) {
+            Client("http://127.0.0.1:$port", session, proposal,
+                intent.getStringExtra("task"), intent.getStringExtra("step"), history) {
                 intent.getStringExtra("now")?.let { OffsetDateTime.parse(it) } ?: OffsetDateTime.now()
             } else null
         setContent {
@@ -72,6 +75,8 @@ internal fun Title(text: String) {
 
 @Composable
 private fun Decisions(client: Client, visit: Int) {
+    var receipt by rememberSaveable(client.proposal) { mutableStateOf<String?>(null) }
+    var answered by rememberSaveable(client.proposal) { mutableLongStateOf(0L) }
     val features = remember { ServiceLoader.load(Feature::class.java, Feature::class.java.classLoader).toList() }
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     features.firstOrNull { it.javaClass.name == selected }?.let {
@@ -103,7 +108,6 @@ private fun Decisions(client: Client, visit: Int) {
     }
     val scope = rememberCoroutineScope()
     var sending by remember { mutableStateOf(false) }
-    var receipt by rememberSaveable { mutableStateOf<String?>(null) }
     BackHandler(detail) { detail = false }
     LaunchedEffect(detail, refresh, visit) {
         error = null
@@ -113,7 +117,7 @@ private fun Decisions(client: Client, visit: Int) {
     if (detail) TextButton(onClick = { detail = false }) { Text("목록으로") }
     else Title("결정할 일")
     val item = proposal
-    if (receipt != null) {
+    if (receipt != null && (item == null || item.record.getLong("proposal_revision") <= answered)) {
         Text(receipt!!,
             Modifier.semantics { liveRegion = LiveRegionMode.Polite })
     } else if (error != null) {
@@ -158,8 +162,11 @@ private fun Decisions(client: Client, visit: Int) {
                         attempt {
                             val replacement = client.respond(item, end)
                             if (replacement != null) proposal = replacement
-                            else receipt = if (end == null) "승인 응답을 보냈어요. 실제 변경 여부는 아직 확인되지 않았어요."
-                                else "수정 요청을 보냈어요. 새 변경안을 확인한 뒤 다시 승인해 주세요."
+                            else {
+                                answered = item.record.getLong("proposal_revision")
+                                receipt = if (end == null) "승인 응답을 보냈어요. 실제 변경 여부는 아직 확인되지 않았어요."
+                                    else "수정 요청을 보냈어요. 새 변경안을 확인한 뒤 다시 승인해 주세요."
+                            }
                         }
                         sending = false
                     }
