@@ -17,7 +17,7 @@ def envelope(purpose):
             **{name: authority[name] for name in ('requester_id', 'owner_id', 'agent_id', 'roles')}}
 
 
-def schedule(tx, task_id=STEP[0]):
+def schedule(tx, task_id=STEP[0], wake=NOW):
     plan = dict(envelope('change'), handoff='H05', task_id=task_id, goal='compare', limits=[], steps=[{
         'action': 'calendar.read', 'step_id': STEP[1], 'operation_key': 'recheck-a',
         'operation_revision': 1, 'intent': 'single_total', 'depends_on': [],
@@ -31,7 +31,7 @@ def schedule(tx, task_id=STEP[0]):
     progress = dict(envelope('compare'), handoff='H07', task_id=permitted['task_id'],
                     step_id=permitted['steps'][0]['step_id'], operation_key=permitted['steps'][0]['operation_key'],
                     state_revision=1, assignment_revision=1, state='waiting', checkpoint='before-check',
-                    control_holder=SCOPE.agent_id, wait_reason='due', next_check=NOW.isoformat())
+                    control_holder=SCOPE.agent_id, wait_reason='due', next_check=wake.isoformat())
     tx.schedule(progress, handler='recheck')
 
 
@@ -50,7 +50,7 @@ def persisted():
         assert step['operation_key'] == 'recheck-a' and 'attempt_id' not in step
 
         trace, = tx.traces(envelope('aggregate'))
-        assert not list(tx.traces(envelope('aggregate'), pending_only=True))
+        assert list(tx.traces(envelope('aggregate'), pending_only=True)) == [trace]
         assert trace['stage'] == 'execution' and trace['cost'] is None
         assert trace['started_at'] == NOW.isoformat()
         assert not {'task_id', 'checkpoint', 'operation_key', 'step_id'} & trace.keys()

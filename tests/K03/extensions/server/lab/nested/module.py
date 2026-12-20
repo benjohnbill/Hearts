@@ -38,7 +38,7 @@ def register(registry):
             if step['assignment_revision'] == 2:
                 os._exit(73)  # Durable claim, but no committed advancement or trace for it.
 
-    registry.database.trace_sink = TraceSink(lambda scope: envelope('aggregate'), receive)
+    registry.database.trace_sink = TraceSink(lambda: [SCOPE], lambda scope: envelope('aggregate'), receive)
 
     registry.policies['session'] = resolve
     registry.policies['progress'] = access

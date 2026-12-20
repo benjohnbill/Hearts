@@ -101,44 +101,77 @@ def trace_outage():
     import json
     import os
     import socket
-    from datetime import timedelta
+    from concurrent.futures import ThreadPoolExecutor
+    from datetime import UTC, datetime, timedelta
+    from threading import Event
+    from time import monotonic
 
     from server.bootstrap import Registry, Worker
     from server.bootstrap.worker import run_once
+    from server.bootstrap.publisher import publish_once
     from server.state import Database, TraceSink
-    from tests.K03.examples import DATABASE, NOW, SCOPE, STEP, advance, envelope, schedule
+    from tests.K03.examples import DATABASE, SCOPE, STEP, advance, envelope, schedule
+    from tests.K09.wire import Receiver, send
 
-    os.environ['HEARTS_NOW'] = NOW.isoformat()
+    del os.environ['HEARTS_NOW']  # Only the lease probe needs a wall clock that actually advances.
     attempts = []
     handled = []
+    receiving = Event()
 
     def unavailable(wire):
         attempts.append(json.loads(wire)['trace_id'])
         left, right = socket.socketpair()
         with left, right:
-            left.settimeout(0.05)
+            left.settimeout(2)
             left.sendall(wire)
+            receiving.set()
             left.recv(1)  # Receiver accepts the bytes but never acknowledges them.
 
     def finish(scope, step, worker):
         handled.append(step['task_id'])
+        print(f'handler start: {monotonic() - started:.3f}s', flush=True)
         with registry.database.transaction(scope) as tx:
             advance(tx, dict(step, state_revision=3, state='succeeded', checkpoint='stored'), worker)
 
     registry = Registry()
-    registry.database.trace_sink = TraceSink(lambda scope: envelope('aggregate'), unavailable)
-    registry.workers['recheck'] = Worker(lambda: [SCOPE], finish, timedelta(minutes=1))
+    registry.database.trace_sink = TraceSink(lambda: [SCOPE], lambda scope: envelope('aggregate'), unavailable)
+    registry.workers['recheck'] = Worker(lambda: [SCOPE], finish, timedelta(seconds=1))
+
+    def pending():
+        with Database().transaction(SCOPE) as tx:
+            return {row['trace_id'] for row in tx.traces(envelope('aggregate'), pending_only=True)}
+
+    before = pending()
     with DATABASE.transaction(SCOPE) as tx:
-        schedule(tx, 'during-outage')
-    assert run_once(registry, 'original')
-    os.environ['HEARTS_NOW'] = (NOW + timedelta(minutes=2)).isoformat()
+        schedule(tx, 'during-outage', datetime.now(UTC))
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        publishing = executor.submit(publish_once, registry)
+        assert receiving.wait(5)
+        started = monotonic()
+        assert run_once(registry, 'original')
+        elapsed = monotonic() - started
+        assert elapsed < 1 and not publishing.done()
+        publishing.result(timeout=5)
+        delay = monotonic() - started
+        assert delay > 1
     assert not run_once(registry, 'replacement')
     assert handled == ['during-outage']
-    assert len(attempts) == len(set(attempts)) == 2
+    gaps = pending()
+    assert len(attempts) == 1 and attempts[0] in gaps
+    assert len(gaps - before) == 3
+    recovered = Registry()
+    received = []
+    with Receiver(consume=lambda record: received.append(record['trace_id'])) as peer:
+        recovered.database.trace_sink = TraceSink(lambda: [SCOPE], lambda scope: envelope('aggregate'),
+                                                  lambda wire: send(peer, 'H10', wire, 200))
+        publish_once(recovered)
+        publish_once(recovered)
+    assert set(received) == gaps and len(received) == len(gaps) and not pending()
+    assert not run_once(registry, 'after-receipt') and handled == ['during-outage']
     with Database().transaction(SCOPE) as tx:
         assert tx.history('during-outage', STEP[1])[-1]['state'] == 'succeeded'
-        gaps = tx.traces(envelope('aggregate'), pending_only=True)
-        assert {row['trace_id'] for row in gaps} == set(attempts)
+    print(f'claim and handler: {elapsed:.3f}s; publisher timeout: {delay:.3f}s; '
+          '3 durable pending traces recovered, 1 handler completion, 0 replays')
 
 
 if __name__ == '__main__':
@@ -148,5 +181,4 @@ if __name__ == '__main__':
         compose('run', '--rm', '-T', 'api', 'python', '-c',
                 'from tests.K03.negative import loss_and_isolation, terminal_restart, trace_outage; '
                 'loss_and_isolation(); terminal_restart(); trace_outage()')
-    print('precommit loss, scope isolation and stale assignments passed; '
-          '2 H10 timeout gaps persisted, 1 handler completion, 0 replays')
+    print('precommit loss, scope isolation and stale assignments passed')

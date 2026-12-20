@@ -55,25 +55,33 @@ if __name__ == '__main__':
                 'from tests.K03.positive import database_upgrades; database_upgrades()')
         initial = compose('run', '--rm', '-T', 'api', 'python', '-c',
                           'from tests.K03.examples import persisted; persisted()', stdout=subprocess.PIPE, text=True)
-        assert initial.stdout.splitlines().count('H10 received') == 1
+        assert 'H10 received' not in initial.stdout
         compose('up', '--detach', '--wait', '--wait-timeout', '20', 'api')
 
         def read_status(revision):
             compose('exec', '-T', 'api', 'python', '-c',
                     f'from tests.K03.control import status; status({revision})')
 
-        def run_worker(clock, exit_code, receipts):
+        def run_worker(clock, exit_code):
             run = compose('run', '--rm', '-T', '-e', f'HEARTS_NOW={clock}', 'worker',
                           'python', '-m', 'server.bootstrap.worker', '--once',
                           check=False, stdout=subprocess.PIPE, text=True)
             assert run.returncode == exit_code
+            assert 'H10 received' not in run.stdout
+
+        def publish(receipts):
+            run = compose('run', '--rm', '-T', 'publisher', 'python', '-m', 'server.bootstrap.publisher',
+                          '--once', stdout=subprocess.PIPE, text=True)
             assert run.stdout.splitlines().count('H10 received') == receipts
 
         read_status(1)
-        run_worker(os.environ['HEARTS_NOW'], 73, 1)
+        run_worker(os.environ['HEARTS_NOW'], 73)
+        publish(2)  # The initial transition and claim survive loss before the worker's commit.
         read_status(2)
         recovery = datetime.fromisoformat(os.environ['HEARTS_NOW']) + timedelta(minutes=1)
-        run_worker(recovery.isoformat(), 0, 2)
+        run_worker(recovery.isoformat(), 0)
         read_status(4)
+        publish(2)
+        publish(0)  # A restarted publisher has no acknowledged work to repeat.
         web_status()
     print('clean install, upgrade, trace receipt, worker loss and 4 ordered revisions passed')

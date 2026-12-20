@@ -51,6 +51,10 @@ services:
     <<: *server
     command: [python, -m, server.bootstrap.worker]
 
+  publisher:
+    <<: *server
+    command: [python, -m, server.bootstrap.publisher]
+
   migrate:
     <<: *server
     volumes:
