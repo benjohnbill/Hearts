@@ -27,6 +27,20 @@ objects = source('rev-parse', '--path-format=absolute', '--git-path', 'objects')
 git('update-ref', 'HEAD', source('rev-parse', 'HEAD'))
 git('read-tree', 'HEAD')
 git('checkout-index', '--all')
+# Handoff evidence is untrusted input. Test it without a remote or live accounts.
+shutil.copy('tests/runner/preflight.py', root / 'tests/runner/preflight.py')
+preflight = ['python3', '-IB', 'tests/runner/preflight.py']
+revision = git('rev-parse', 'HEAD')
+report = root.parent / 'handoff.json'
+report.write_text(json.dumps({
+    'SHA': revision, 'Handoff': {'branch': 'work/K00', 'server_sha': revision},
+    'Evidence': [{'sha': '0' * 40, 'command': 'private-example', 'scope': 'local',
+                  'result': 'PASS', 'reference': 'private-example'}],
+}))
+invalid = run(*preflight, env={**os.environ, 'ANDROID_HANDOFF': str(report)})
+assert invalid.returncode != 0 and 'BLOCKED android invalid handoff' in invalid.stdout
+assert 'private-example' not in invalid.stdout + invalid.stderr
+report.unlink()
 config_files = ['Makefile', 'compose.yaml']
 for name in config_files:
     shutil.copy(name, root)
@@ -149,6 +163,17 @@ def checkpoint():
 
 checkpoint()
 assert evidence(run(*command, check=True), dirty=False) == {'positive': 0, 'negative': 0}
+offline = run(*preflight, '--offline', check=True)
+assert offline.stdout.count('PASS source files') == 2 and 'PASS deployment' not in offline.stdout
+git('update-index', '--force-remove', 'apps/android/app/src/main/java/app/hearts/android/MainActivity.kt')
+missing_client = git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+                     'commit-tree', git('write-tree'), '-p', git('rev-parse', 'HEAD'), '-m', 'Missing client')
+before = git('rev-parse', 'HEAD')
+git('update-ref', 'HEAD', missing_client)
+absent = run(*preflight, '--offline')
+assert absent.returncode != 0 and 'BLOCKED source files' in absent.stdout
+git('update-ref', 'HEAD', before)
+git('read-tree', 'HEAD')
 
 # Even when the checkout ends clean, the second case consumed a local change.
 (cases / 'positive.py').write_text("from pathlib import Path\nPath('tests/K00/transient').touch()\n")
