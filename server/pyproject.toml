@@ -1,0 +1,11 @@
+[project]
+name = "hearts-server"
+version = "0.1.0"
+requires-python = ">=3.13"
+dependencies = [
+    "fastapi==0.121.3",
+    "uvicorn==0.38.0",
+    "psycopg[binary]==3.2.13",
+    "jsonschema==4.19.2",
+    "referencing==0.36.2",
+]

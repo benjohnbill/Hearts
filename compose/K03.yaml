@@ -1,0 +1,70 @@
+x-server: &server
+  image: python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
+  pull_policy: never
+  working_dir: /app
+  networks: [state]
+  read_only: true
+  tmpfs: [/tmp]
+  volumes:
+    - ./server:/app/server:ro
+    - ./contracts:/app/contracts:ro
+    - ./tests:/app/tests:ro
+    - ${HEARTS_PACKAGES:-/dev/null}:/packages:ro
+  environment: &python
+    PYTHONDONTWRITEBYTECODE: '1'
+    PYTHONPATH: /app:/packages:${HEARTS_EXTENSION:-}
+    HEARTS_NOW: ${HEARTS_NOW:?run through make case}
+    PGDATABASE: hearts
+    PGHOST: postgres
+    PGUSER: hearts_app
+
+services:
+  postgres:
+    image: postgres:16-alpine@sha256:f377d590e5474681d4d7838635031a2b50647923b7abfa803ce9b5ff35d5c663
+    pull_policy: never
+    networks: [state]
+    environment:
+      - POSTGRES_DB=hearts
+      - POSTGRES_PASSWORD
+    command: [postgres, -c, hba_file=/etc/hearts.conf]
+    volumes:
+      - ./server/bootstrap/pg_hba.conf:/etc/hearts.conf:ro
+      - admin:/var/run/postgresql
+    healthcheck:
+      test: [CMD-SHELL, 'test "$$(head -1 "$$PGDATA/postmaster.pid")" = 1 && pg_isready -U postgres -d hearts']
+      interval: 1s
+      timeout: 2s
+      retries: 20
+
+  api:
+    <<: *server
+    command: [python, -m, uvicorn, server.bootstrap:application, --factory, --host, 0.0.0.0, --no-access-log]
+    healthcheck:
+      test: [CMD, python, -c, "import socket; socket.create_connection(('127.0.0.1', 8000), timeout=1).close()"]
+      interval: 1s
+      timeout: 2s
+      retries: 15
+
+  worker:
+    <<: *server
+    command: [python, -m, server.bootstrap.worker]
+
+  migrate:
+    <<: *server
+    volumes:
+      - ./server:/app/server:ro
+      - ./contracts:/app/contracts:ro
+      - ./tests:/app/tests:ro
+      - ${HEARTS_PACKAGES:-/dev/null}:/packages:ro
+      - admin:/var/run/postgresql
+    environment:
+      <<: *python
+      PGHOST: /var/run/postgresql
+      PGUSER: postgres
+    command: [python, -m, server.migrations.index]
+
+networks:
+  state:
+    internal: true
+volumes:
+  admin:
