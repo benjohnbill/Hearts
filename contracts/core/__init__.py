@@ -28,6 +28,14 @@ def validate(handoff: str, record: dict) -> None:
     _validator(handoff).validate(record)
 
 
+def stop_recorded_at(response: dict, task_id: str) -> datetime | None:
+    """Only a valid confirmation for the requested Task is a durable stop."""
+    validate('StopResponse', response)
+    confirmation = response.get('confirmation')
+    if not confirmation or confirmation['scope']['task_id'] != task_id:
+        return None
+    return datetime.fromisoformat(confirmation['recorded_at'])
+
 def encode(handoff: str, record: dict) -> bytes:
     """Validate a producer's record before sending it on the wire."""
     validate(handoff, record)

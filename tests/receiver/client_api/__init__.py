@@ -1,7 +1,9 @@
 """Synthetic client receiver. Use with ClientAPI(now, authority) as api; pass api.url to clients.
 
 The evaluator provisions authority independently of the records. X-Device-Session
-selects one admitted synthetic device. This is not product authentication.
+selects one admitted synthetic device by default. For production-shaped transport,
+pass credentials={opaque_value: public_device_id}; only this mapping resolves the
+header or hearts_session cookie. Neither mode is product authentication.
 """
 from copy import deepcopy
 from dataclasses import dataclass
@@ -23,7 +25,8 @@ class Request:
 
 
 class ClientAPI(Loopback):
-    def __init__(self, now: datetime, authority: dict):
+    def __init__(self, now: datetime, authority: dict, *, credentials: dict[str, str] | None = None):
+        self._credentials = credentials
         self.now = now
         self.authority = authority
         self.requests: list[Request] = []
@@ -33,6 +36,30 @@ class ClientAPI(Loopback):
         self.applied: set[tuple] = set()
         self.closed: set[tuple] = set()
         self.approvals: dict[tuple[str, str], dict] = {}
+
+    def _session(self, headers):
+        if self._credentials is None:
+            return super()._session(headers)
+        supplied = headers.get_all('X-Device-Session', [])
+        for cookie in headers.get_all('Cookie', []):
+            for part in cookie.split(';'):
+                name, _, value = part.strip().partition('=')
+                if name == 'hearts_session':
+                    supplied.append(value)
+        return tuple(supplied)
+
+    def _resolve(self, session):
+        if self._credentials is None:
+            return session
+        device = None
+        for value in session if isinstance(session, tuple) else (session,):
+            if not value or value in self.authority['device_sessions']:
+                return None
+            resolved = self._credentials.get(value)
+            if not resolved or (device is not None and resolved != device):
+                return None
+            device = resolved
+        return device
 
     def _allowed(self, record):
         if not self._authorized(record):
@@ -95,9 +122,10 @@ class ClientAPI(Loopback):
                 and all(approval[k] == proposal.get(k) for k in ('proposal_revision', 'evidence'))
                 and same_terms('Change', approval['change'], proposal.get('change', {}))
                 and self._open(proposal))
-    def receive(self, method: str, path: str, session: str | None, body: dict | None):
+
+    def receive(self, method: str, path: str, session: str | tuple[str, ...] | None, body: dict | None):
         try:
-            status, result = self._route(method, path, session, body)
+            status, result = self._route(method, path, self._resolve(session), body)
         except ValidationError:
             status, result = error(422, 'invalid_contract')
         response_id = body.get('response_id') if body and status == 200 else None

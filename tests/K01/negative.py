@@ -1,10 +1,11 @@
 import json
+import secrets
 from datetime import timedelta
 
 from jsonschema import ValidationError
 
-from checks import authority, core, delivery, examples, now, request, target
-from contracts.core import encode
+from checks import authority, check_http, core, delivery, examples, now, request, target
+from contracts.core import encode, stop_recorded_at
 from old_client import Progress, read_v1
 from tests.receiver.client_api import ClientAPI
 from tests.receiver.external_sink import ExternalSink
@@ -227,3 +228,32 @@ with ClientAPI(now, authority) as api:
     assert request(api.url, submit, later, session='unknown')[0] == 403
     assert request(api.url, submit, later)[1]['outcome'] == 'duplicate'
     assert request(api.url, card)[0] == 409
+
+native, web = secrets.token_urlsafe(), secrets.token_urlsafe()
+credentials = {native: 'phone-1', web: 'web-1', 'phone-1': 'web-1', '': 'web-1'}
+with ClientAPI(now, authority, credentials=credentials) as api:
+    api.publish(complete)
+    for header, cookie in ((None, None), ('unknown', None), (native, web), (native, 'unknown'),
+                           ('unknown', native), ('phone-1', None), (None, 'phone-1'), ('', None)):
+        assert request(api.url, step, session=header, cookie=cookie) == (403, {'code': 'not_permitted'})
+    assert request(api.url, '/v1/tasks/work-42/stop', examples['stop'], native)[0] == 403
+
+    assert api.receive('GET', step, 'phone-1', None)[0] == 403
+    assert api.receive('GET', step, native, None)[1]['device_session'] == 'phone-1'
+
+records = json.loads((core / 'stop.json').read_text())
+assert stop_recorded_at(records['intake'], 'work-42') is None
+assert stop_recorded_at(records['recorded'], 'different-task') is None
+assert stop_recorded_at(records['recorded'], 'work-42') == now
+assert stop_recorded_at(records['replay'], 'work-42') == now
+for invalid in ({'scope': {'task_id': 'work-42'}}, {'recorded_at': now.isoformat()},
+                {'scope': {}, 'recorded_at': now.isoformat()},
+                {'scope': {'task_id': 'work-42'}, 'recorded_at': 'not-a-time'}):
+    rejects('StopResponse', dict(records['intake'], confirmation=invalid))
+    if 'recorded_at' not in invalid or 'scope' not in invalid or not invalid['scope']:
+        try:
+            check_http('/v1/tasks/work-42/stop', 'post', examples['stop'], 200,
+                       dict(records['intake'], confirmation=invalid))
+        except ValidationError:
+            continue
+        raise AssertionError('stop route accepted an incomplete confirmation')

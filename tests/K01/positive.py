@@ -1,8 +1,9 @@
 import json
+import secrets
 
 from jsonschema import Draft202012Validator
 
-from checks import authority, delivery, examples, now, request, schema, target
+from checks import authority, check_http, core, delivery, examples, now, request, schema, target
 from contracts.core import encode
 from old_client import read_v1
 from tests.receiver.client_api import ClientAPI
@@ -94,3 +95,21 @@ with ClientAPI(now, authority) as api:
     assert request(api.url, card + '/responses', reject) == (200, receipt)
     assert request(api.url, card + '/responses', reject) == (200, {'response_id': 'r42', 'outcome': 'duplicate'})
     assert request(api.url, card)[0] == 409
+
+native, web = secrets.token_urlsafe(), secrets.token_urlsafe()
+with ClientAPI(now, authority, credentials={native: 'phone-1', web: 'phone-1'}) as api:
+    api.publish(history[-1])
+    for header, cookie in ((native, None), (None, web), (native, web)):
+        assert request(api.url, step, session=header, cookie=cookie) == (
+            200, dict(history[-1], device_session='phone-1'))
+    stop = dict(examples['stop'], device_session='phone-1')
+    assert request(api.url, '/v1/tasks/work-42/stop', stop, native) == (200, {'outcome': 'received'})
+
+stop_examples = json.loads((core / 'stop.json').read_text())
+for name in ('intake', 'recorded', 'replay'):
+    result = json.loads(encode('StopResponse', stop_examples[name]))
+    check_http('/v1/tasks/work-42/stop', 'post', examples['stop'], 200, result)
+    assert result['outcome'] in ('received', 'duplicate')  # 1.1 receiver contract
+    if name != 'intake':
+        assert result['confirmation']['scope'] == {'task_id': 'work-42'}
+        assert result['confirmation']['recorded_at'] == '2027-01-11T11:02:00+09:00'

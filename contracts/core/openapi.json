@@ -2,13 +2,16 @@
   "openapi": "3.1.1",
   "info": {
     "title": "Hearts core",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "description": "Ignore optional additions within v1. Unsupported required_extensions or a major change block the affected operation. Publish incompatible use under a new major path and contract_version. Synthetic receiver sessions are preconfigured, not product sign-in."
   },
   "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
   "security": [
     {
       "session": []
+    },
+    {
+      "webSession": []
     }
   ],
   "components": {
@@ -16,7 +19,14 @@
       "session": {
         "type": "apiKey",
         "in": "header",
-        "name": "X-Device-Session"
+        "name": "X-Device-Session",
+        "description": "Opaque credential, never the public device_session. Resolve each supplied credential on every request. Deny missing, unknown, revoked or conflicting identities. Never echo the credential."
+      },
+      "webSession": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "hearts_session",
+        "description": "Same-origin web session. As for the native header, resolve to a distinct public device_session ID. If both transports are supplied, both must be valid and resolve to the same ID."
       }
     }
   },
@@ -231,10 +241,10 @@
         },
         "responses": {
           "200": {
-            "description": "Current permitted record or receiver acknowledgement",
+            "description": "Intake only unless confirmation is present and its scope.task_id matches the requested Task. Only durable control may supply confirmation.",
             "content": {
               "application/json": {
-                "schema": {"$ref": "schema.json#/$defs/Receipt"}
+                "schema": {"$ref": "schema.json#/$defs/StopResponse"}
               }
             }
           },
