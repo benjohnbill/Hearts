@@ -5,9 +5,11 @@ struct Negative {
     @MainActor static func main() throws {
         let selected = DraftScope(window: "selected", account: "demo-personal", input: "draft")
         var document: String?
+        var commands: [String]? = ["Make Plain Text"]
         var accesses = 0
         func selectDraft() -> DraftObserver? {
-            TextEdit.draft(scope: selected, document: { document }, current: { selected }) { _ in
+            TextEdit.draft(scope: selected, document: { document }, formatCommands: { commands },
+                           current: { selected }) { _ in
                 accesses += 1
                 return NSAttributedString(string: "Synthetic deadline draft")
             }
@@ -16,6 +18,20 @@ struct Negative {
             document = unsupported
             precondition(selectDraft() == nil && accesses == 0)
         }
+        document = "file:///synthetic/draft.rtf"
+        for mode in [nil, [], ["Make Rich Text"], ["리치 텍스트 만들기"], ["Make Plain Text", "Make Rich Text"]] as [[String]?] {
+            commands = mode
+            precondition(selectDraft() == nil && accesses == 0)
+        }
+        commands = ["일반 텍스트 만들기"]
+        let formatted = selectDraft()!
+        formatted.start()
+        precondition(formatted.attachmentMissing == true && accesses == 1)
+        commands = ["리치 텍스트 만들기"]
+        formatted.refresh()
+        precondition(formatted.scope == nil && formatted.attachmentMissing == nil && accesses == 1)
+        accesses = 0
+        commands = ["Make Plain Text"]
         document = "file:///synthetic/draft.rtfd"
         let converted = selectDraft()!
         converted.start()
@@ -116,7 +132,8 @@ struct Negative {
         precondition(slow.attachmentMissing == nil && panel.status.stringValue == "관찰 중지됨")
 
         let switched = DispatchSemaphore(value: 0)
-        let pinned = TextEdit.draft(scope: selected, document: { "file:///synthetic/pinned.rtf" }, current: {
+        let pinned = TextEdit.draft(scope: selected, document: { "file:///synthetic/pinned.rtf" },
+                                    formatCommands: { ["Make Plain Text"] }, current: {
             if switched.wait(timeout: .now()) == .success {
                 return DraftScope(window: "other", account: selected.account, input: selected.input)
             }
