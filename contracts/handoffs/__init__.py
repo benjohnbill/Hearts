@@ -61,8 +61,8 @@ def encode(kind: str, record: dict) -> bytes:
     return json.dumps(record, allow_nan=False, ensure_ascii=False).encode()
 
 
-def receive(kind: str, record: dict, *, session: str, authority: dict, now: datetime) -> None:
-    """Check an untrusted record against current authority resolved by the receiver."""
+def receive(kind: str, record: dict, *, session: str, authority: dict, now: datetime) -> dict:
+    """Return the authorized record to forward, not unverified sender metadata."""
     validate(kind, record)
     grant = record['grant']
     if (session != record['device_session'] or session not in authority['device_sessions']
@@ -121,6 +121,14 @@ def receive(kind: str, record: dict, *, session: str, authority: dict, now: date
             identity = tuple(record[k] for k in ('task_id', 'step_id', 'operation_key',
                                                  'attempt_id', 'state_revision'))
             attested = authority.get('result_disclosures', {}).get(identity)
+            if 'observation' in record:
+                # Source and ObservedState fields are required; v1 annotations
+                # outside them are neither evidence nor a change in evidence.
+                observed = record['observation']
+                keys = ('owner_id', 'account_id', 'source_ref', 'source_revision',
+                        'read_id', 'observed_at', 'values')
+                if len(observed) != len(keys):
+                    record = dict(record, observation={k: observed[k] for k in keys})
             findings = ('expected_result', 'verified_at', 'verdict', 'request_outcome',
                         'actor_evidence', 'effect_count_evidence', 'unknown_reasons', 'remaining_steps')
             if (not attested or any(k not in attested or record[k] != attested[k] for k in findings)
@@ -152,3 +160,4 @@ def receive(kind: str, record: dict, *, session: str, authority: dict, now: date
                     raise PermissionError('account not permitted')
                 fields(change['before'])
                 fields(change['after'])
+    return record

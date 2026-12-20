@@ -138,4 +138,12 @@ with Receiver(projected.append) as api:
     send(api, 'H01', handoffs.encode('H01', partial), 200)
     assert projected[0]['values'] == {'start': '2027-01-12T17:00:00+09:00'}
 
+# Forward the permitted Observed state, never unknown sender metadata.
+results = []
+with Receiver(results.append) as api:
+    extended = dict(result, contract_version='1.2.0',
+                    observation=dict(result['observation'], optional_hint=True))
+    send(api, 'H08', handoffs.encode('H08', extended), 200)
+    assert results[0]['observation'] == result['observation']
+
 print('Synthetic handoffs received:', responses_checked[200], 'routes:', len(routes))

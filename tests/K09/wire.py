@@ -105,13 +105,13 @@ class Receiver(Loopback):
         if kind is None or method != 'POST':
             return error(404, 'not_found')
         try:
-            handoffs.receive(kind, body, session=session, authority=authority, now=now)
+            permitted = handoffs.receive(kind, body, session=session, authority=authority, now=now)
         except ValidationError:
             return error(422, 'invalid_contract')
         except PermissionError:
             return error(403, 'not_permitted')
         if self.consume is not None:
-            self.consume(body)
+            self.consume(permitted)
         self.accepted.append(kind)
         return 200, {'outcome': 'received'}
 

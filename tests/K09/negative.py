@@ -214,4 +214,13 @@ with Receiver(forwarded.append) as api:
         send(api, 'H01', handoffs.encode('H01', dict(event, source_ref=source_ref)), 403)
     assert not forwarded
 
+with Receiver(forwarded.append) as api:
+    state = result['observation']
+    for mismatch in (dict(read_id='foreign'), dict(source_revision=7), dict(source_ref='unpermitted'),
+                     dict(observed_at='2027-01-11T11:00:00+09:00'),
+                     dict(values=dict(state['values'], start='2027-01-12T17:00:00+09:00'))):
+        changed = dict(result, observation=dict(state, optional_hint=True, **mismatch))
+        send(api, 'H08', handoffs.encode('H08', changed), 403)
+    assert not forwarded
+
 print('Synthetic denials: scope', responses_checked[403], 'contract', responses_checked[422])
