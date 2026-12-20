@@ -1,0 +1,110 @@
+# Server A: PostgreSQL, control API, H10 publisher and web. Run through deploy.sh.
+name: hearts
+
+x-logging: &logging
+  driver: json-file
+  options: {max-size: 10m, max-file: '3'}
+
+x-server: &server
+  image: hearts-server:${HEARTS_SHA:?run through deploy.sh}
+  restart: unless-stopped
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ['no-new-privileges:true']
+  logging: *logging
+  environment: &database
+    PGHOST: postgres
+    PGDATABASE: hearts
+    PGUSER: hearts_app
+    PGPASSWORD: ${HEARTS_APP_PASSWORD:?run through deploy.sh}
+    PGSSLMODE: require
+    PGCHANNELBINDING: require
+
+services:
+  postgres:
+    image: postgres:16-alpine@sha256:f377d590e5474681d4d7838635031a2b50647923b7abfa803ce9b5ff35d5c663
+    restart: unless-stopped
+    stop_grace_period: 60s
+    logging: *logging
+    environment:
+      POSTGRES_DB: hearts
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run through deploy.sh}
+    command:
+      - postgres
+      - -c
+      - hba_file=/etc/hearts/pg_hba.conf
+      - -c
+      - ssl=on
+      - -c
+      - ssl_cert_file=/etc/hearts/tls/server.crt
+      - -c
+      - ssl_key_file=/etc/hearts/tls/server.key
+    volumes:
+      - ./pg_hba.conf:/etc/hearts/pg_hba.conf:ro
+      - /etc/hearts/tls:/etc/hearts/tls:ro
+      - data:/var/lib/postgresql/data
+      - admin:/var/run/postgresql
+    # Private VPC address only. The security group must admit Server B alone.
+    ports: ['${HEARTS_PRIVATE_IP:?run through deploy.sh}:5432:5432']
+    healthcheck:
+      test: [CMD-SHELL, 'test "$$(head -1 "$$PGDATA/postmaster.pid")" = 1 && pg_isready -U postgres -d hearts']
+      interval: 2s
+      timeout: 2s
+      retries: 30
+
+  migrate:
+    <<: *server
+    profiles: [job]
+    restart: 'no'
+    volumes: ['admin:/var/run/postgresql']
+    environment:
+      PGHOST: /var/run/postgresql
+      PGDATABASE: hearts
+      PGUSER: postgres
+    command: [python, -m, server.migrations.index]
+
+  api:
+    <<: *server
+    depends_on: {postgres: {condition: service_healthy}}
+    command: [python, -m, uvicorn, server.bootstrap:application, --factory, --host, 0.0.0.0, --no-access-log]
+    healthcheck:
+      # A reachable port is not enough: the API must refuse an unknown session itself.
+      test:
+        - CMD
+        - python
+        - -c
+        - |
+          import urllib.request, urllib.error
+          try:
+              urllib.request.urlopen('http://127.0.0.1:8000/v1/tasks/health/steps/health', timeout=2)
+          except urllib.error.HTTPError as error:
+              raise SystemExit(error.code != 403)
+          raise SystemExit(1)
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  publisher:
+    <<: *server
+    depends_on: {postgres: {condition: service_healthy}}
+    command: [python, -m, server.bootstrap.publisher]
+
+  web:
+    image: hearts-web:${HEARTS_SHA}
+    restart: unless-stopped
+    logging: *logging
+    read_only: true
+    tmpfs: [/data, /config]
+    depends_on: {api: {condition: service_healthy}}
+    # Loopback only. Reach it through Session Manager port forwarding.
+    ports: ['127.0.0.1:8080:8080']
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, 'http://127.0.0.1:8080/']
+      interval: 3s
+      timeout: 2s
+      retries: 10
+
+volumes:
+  data:
+  admin:

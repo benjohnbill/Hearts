@@ -1,0 +1,27 @@
+# Server B: execution worker only. No published port and no database files.
+name: hearts
+
+services:
+  worker:
+    image: hearts-server:${HEARTS_SHA:?run through deploy.sh}
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    logging:
+      driver: json-file
+      options: {max-size: 10m, max-file: '3'}
+    environment:
+      PGHOST: ${HEARTS_CONTROL_IP:?run through deploy.sh}
+      PGDATABASE: hearts
+      PGUSER: hearts_worker
+      PGPASSWORD: ${HEARTS_WORKER_PASSWORD:?run through deploy.sh}
+      PGSSLMODE: require
+      PGCHANNELBINDING: require
+    command: [python, -m, server.bootstrap.worker]
+    healthcheck:
+      test: [CMD, python, -c, "import psycopg; psycopg.connect(connect_timeout=3).execute('SELECT 1 FROM step_state LIMIT 1')"]
+      interval: 10s
+      timeout: 5s
+      retries: 6

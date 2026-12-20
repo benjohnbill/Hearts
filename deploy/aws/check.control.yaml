@@ -1,0 +1,7 @@
+# Synthetic sessions and tasks for deployment checks. Never use with real accounts.
+x-check: &check
+  volumes: ['/etc/hearts/check:/etc/hearts/check:ro']
+  environment: {PYTHONPATH: '/app:/check'}
+services:
+  api: *check
+  publisher: *check
