@@ -1,0 +1,4 @@
+{
+    "depends_on": ["K10"],
+    "files": ["001_credit.sql"]
+}
