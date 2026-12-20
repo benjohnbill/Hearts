@@ -1,0 +1,11 @@
+{
+  "intake": {"outcome": "received"},
+  "recorded": {
+    "outcome": "received",
+    "confirmation": {"scope": {"task_id": "work-42"}, "recorded_at": "2027-01-11T11:02:00+09:00"}
+  },
+  "replay": {
+    "outcome": "duplicate",
+    "confirmation": {"scope": {"task_id": "work-42"}, "recorded_at": "2027-01-11T11:02:00+09:00"}
+  }
+}

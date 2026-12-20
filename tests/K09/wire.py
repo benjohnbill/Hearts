@@ -16,7 +16,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'K01'))
 from checks import authority, now
 from old_client import read_v1
 
+calendar_fields = ['start', 'end', 'time_zone', 'attendees', 'attendees_complete', 'recurrence']
 authority['grants'].extend([
+    dict(authority['grants'][0], allowed_fields=calendar_fields),
+    dict(authority['grants'][0], allowed_fields=['headers', 'body', *calendar_fields]),
+    dict(authority['grants'][0], allowed_fields=['headers', 'body']),
+    dict(authority['grants'][0], allowed_fields=['headers']),
+    dict(authority['grants'][0], allowed_fields=['headers.author_zone']),
     dict(authority['grants'][0], purpose='aggregate', allowed_fields=['trace']),
     dict(authority['grants'][0], purpose='desktop_observation', channel='desktop',
          allowed_fields=['attachment_missing']),
@@ -36,8 +42,10 @@ authority.update(
     desktop={'window_id': 'selected', 'input_id': 'draft', 'account_id': 'demo-personal'},
     delivery_session='phone-1', destinations=['control'],
     source_fields={
-        ('demo-user', 'demo-personal', 'demo-calendar/cal-42'): ['start', 'end'],
-        ('demo-user', 'demo-personal', 'mail-2'): ['start'],
+        ('demo-user', 'demo-personal', 'demo-calendar/cal-42'): calendar_fields,
+        ('demo-user', 'demo-personal', 'mail-2'): ['start', 'headers', 'body'],
+        ('demo-user', 'demo-personal', 'mail-3'): ['headers', 'body'],
+        ('demo-user', 'demo-personal', 'restricted-mail'): ['headers.author_zone'],
         ('demo-user', 'demo-personal', 'draft-1'): ['attachment_missing'],
     },
     result_disclosures={
