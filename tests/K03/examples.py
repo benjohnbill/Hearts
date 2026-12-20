@@ -17,8 +17,8 @@ def envelope(purpose):
             **{name: authority[name] for name in ('requester_id', 'owner_id', 'agent_id', 'roles')}}
 
 
-def schedule(tx):
-    plan = dict(envelope('change'), handoff='H05', task_id=STEP[0], goal='compare', limits=[], steps=[{
+def schedule(tx, task_id=STEP[0]):
+    plan = dict(envelope('change'), handoff='H05', task_id=task_id, goal='compare', limits=[], steps=[{
         'action': 'calendar.read', 'step_id': STEP[1], 'operation_key': 'recheck-a',
         'operation_revision': 1, 'intent': 'single_total', 'depends_on': [],
         'target': {'owner_id': SCOPE.owner_id, 'account_id': SCOPE.account_id,
@@ -36,19 +36,20 @@ def schedule(tx):
 
 
 def persisted():
-    with DATABASE.transaction(SCOPE) as tx:
+    from server.bootstrap import discover
+
+    registered = discover().database
+    with registered.transaction(SCOPE) as tx:
+        with tx.connection.transaction(force_rollback=True):
+            schedule(tx, 'rolled-back')
         schedule(tx)
-    with Database().transaction(SCOPE) as tx:
+    with registered.transaction(SCOPE) as tx:
         schedule(tx)  # A duplicate initial delivery must not create another wake or trace.
         step, = tx.history(*STEP)
         assert (step['state_revision'], step['state'], step['next_check']) == (1, 'waiting', NOW.isoformat())
         assert step['operation_key'] == 'recheck-a' and 'attempt_id' not in step
 
-        from tests.K09.wire import Receiver, send
         trace, = tx.traces(envelope('aggregate'))
-        with Receiver() as peer:
-            send(peer, 'H10', handoffs.encode('H10', trace), 200)
-            assert peer.accepted == ['H10']
         assert trace['stage'] == 'execution' and trace['cost'] is None
         assert trace['started_at'] == NOW.isoformat()
         assert not {'task_id', 'checkpoint', 'operation_key', 'step_id'} & trace.keys()
@@ -60,5 +61,3 @@ def claim(worker, database=DATABASE):
 
 def advance(tx, step, worker):
     tx.advance(dict(envelope('compare'), **step, handoff='H07'), worker_id=worker)
-
-

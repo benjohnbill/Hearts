@@ -3,7 +3,9 @@ import os
 from datetime import timedelta
 
 from server.bootstrap import Worker
+from server.state import TraceSink
 from tests.K03.examples import SCOPE, STEP, advance, envelope
+from tests.K09.wire import Receiver, send
 
 
 def access(session, task_id, step_id):
@@ -15,13 +17,30 @@ def access(session, task_id, step_id):
 
 
 def register(registry):
+    def resolve(cookie):
+        if cookie != 'authorized-fixture':
+            raise PermissionError
+        return 'web-1'
+
+    def report(record):
+        assert record['stage'] == 'execution' and record['cost'] is None
+        assert not {'task_id', 'checkpoint', 'operation_key', 'step_id'} & record.keys()
+        print('H10 received', flush=True)
+
+    def receive(wire):
+        with Receiver(consume=report) as peer:
+            send(peer, 'H10', wire, 200)
+
     def complete(scope, step, worker_id):
-        if step['assignment_revision'] == 2:
-            os._exit(73)  # Lose the worker immediately after the durable claim.
         with registry.database.transaction(scope) as tx:
             advance(tx, dict(step, state_revision=step['state_revision'] + 1, checkpoint='needs-proof',
                              state='pending', wait_reason='confirmation', next_check=None), worker_id)
+            if step['assignment_revision'] == 2:
+                os._exit(73)  # Durable claim, but no committed advancement or trace for it.
 
+    registry.database.trace_sink = TraceSink(lambda scope: envelope('aggregate'), receive)
+
+    registry.policies['session'] = resolve
     registry.policies['progress'] = access
     registry.delegations['recheck'] = complete
     registry.workers['recheck'] = Worker(lambda: [SCOPE], registry.delegations['recheck'], timedelta(minutes=1))

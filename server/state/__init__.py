@@ -1,6 +1,7 @@
 """PostgreSQL transactions for already authorized server operations."""
 import os
 import tomllib
+from collections.abc import Callable
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
@@ -13,6 +14,7 @@ from psycopg.types.json import Jsonb
 from contracts import core, handoffs
 
 VERSION = tomllib.loads(Path(__file__).parents[1].joinpath('pyproject.toml').read_text())['project']['version']
+TERMINAL = ['succeeded', 'stopped', 'failed', 'not_applied']
 
 
 def now():
@@ -25,6 +27,11 @@ class Scope(NamedTuple):
     owner_id: str
     account_id: str | None
     agent_id: str
+
+
+class TraceSink(NamedTuple):
+    envelope: Callable[[Scope], dict]
+    receive: Callable[[bytes], None]
 
 
 def set_scope(connection, scope):
@@ -45,12 +52,25 @@ class Database:
     def __init__(self, dsn=''):
         self.dsn = dsn
         self.set_scope = set_scope
+        self.trace_sink: TraceSink | None = None
 
     @contextmanager
     def transaction(self, scope: Scope):
-        with psycopg.connect(self.dsn) as connection:
+        sink = self.trace_sink
+        with psycopg.connect(self.dsn) as connection, connection.transaction():
             self.set_scope(connection, scope)
-            yield Transaction(connection, scope)
+            tx = Transaction(connection, scope, [] if sink else None)
+            yield tx
+            # Nested savepoints can roll back while the outer transaction still commits.
+            if not tx._inserted:
+                return
+            traces = list(tx._saved_traces())
+        # A receiver never runs under a row lock or before commit.
+        if traces:
+            envelope = sink.envelope(scope)
+            tx._check(envelope)
+            for trace in traces:
+                sink.receive(handoffs.encode('H10', dict(envelope, handoff='H10', **trace)))
 
     def claim(self, scope: Scope, *, handler, worker_id, lease):
         """Return only after committing the short claim. A wake is not permission to send."""
@@ -61,8 +81,9 @@ class Database:
                 raise ValueError('invalid assignment')
             row = tx.connection.execute('''
                 SELECT progress FROM step_state WHERE handler = %s AND wake_at <= %s
+                  AND progress->>'state' <> ALL(%s)
                 ORDER BY wake_at, task_id, step_id FOR UPDATE SKIP LOCKED LIMIT 1
-            ''', (handler, instant)).fetchone()
+            ''', (handler, instant, TERMINAL)).fetchone()
             if not row:
                 return None
             step, = row
@@ -75,9 +96,19 @@ class Database:
 
 
 class Transaction:
-    def __init__(self, connection, scope):
+    def __init__(self, connection, scope, inserted):
         self.connection = connection
         self.scope = scope
+        self._inserted = inserted
+
+    def _saved_traces(self):
+        for key in self._inserted:
+            row = self.connection.execute('''
+                SELECT trace FROM step_state WHERE task_id = %s AND step_id = %s
+                  AND state_revision = %s AND trace->>'trace_id' = %s
+            ''', key).fetchone()
+            if row:
+                yield row[0]
 
     def _check(self, envelope):
         if any(envelope[key] != getattr(self.scope, key) for key in ('requester_id', 'owner_id', 'agent_id')):
@@ -89,7 +120,10 @@ class Transaction:
         # Store only progress, never the device session or a stale authorization envelope.
         fields = ('task_id', 'step_id', 'operation_key', 'attempt_id', 'state_revision', 'assignment_revision',
                   'state', 'checkpoint', 'control_holder', 'wait_reason', 'next_check')
-        return {key: progress[key] for key in fields if key in progress}
+        step = {key: progress[key] for key in fields if key in progress}
+        if step['state'] in TERMINAL:
+            step['next_check'] = None
+        return step
 
     def schedule(self, progress: dict, *, handler: str):
         step = self._step(progress)
@@ -131,7 +165,10 @@ class Transaction:
             VALUES (%s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING
         ''', (step['task_id'], step['step_id'], step['state_revision'], Jsonb(step),
               handler, worker_id, step['next_check'], Jsonb(trace)))
-        if not inserted.rowcount:
+        if inserted.rowcount:
+            if self._inserted is not None:
+                self._inserted.append((step['task_id'], step['step_id'], step['state_revision'], trace['trace_id']))
+        else:
             saved = self.connection.execute('''
                 SELECT progress, handler FROM step_state WHERE task_id = %s AND step_id = %s AND state_revision = 1
             ''', (step['task_id'], step['step_id'])).fetchone()

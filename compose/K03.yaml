@@ -38,6 +38,8 @@ services:
 
   api:
     <<: *server
+    networks: [state, control]
+    ports: ['127.0.0.1::8000']
     command: [python, -m, uvicorn, server.bootstrap:application, --factory, --host, 0.0.0.0, --no-access-log]
     healthcheck:
       test: [CMD, python, -c, "import socket; socket.create_connection(('127.0.0.1', 8000), timeout=1).close()"]
@@ -64,6 +66,7 @@ services:
     command: [python, -m, server.migrations.index]
 
 networks:
+  control: {}
   state:
     internal: true
 volumes:

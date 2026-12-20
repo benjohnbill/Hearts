@@ -2,21 +2,31 @@
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Header
+from fastapi import APIRouter, Cookie, Header
 from fastapi.responses import JSONResponse
 
 from server.state import now
 
 Session = Annotated[str | None, Header(alias='X-Device-Session')]
+WebSession = Annotated[str | None, Cookie(alias='hearts_session')]
 
 
 def register(registry):
     router = APIRouter(prefix='/v1/tasks/{task_id}/steps/{step_id}')
 
-    def read(task_id, step_id, session, *, history):
+    def read(task_id, step_id, session, cookie, *, history):
         # The policy resolves current access from the session, not from stored progress.
         policy = registry.policies.get('progress')
         try:
+            if cookie is not None:
+                # Resolve the opaque web credential; never echo it as a device identifier.
+                resolver = registry.policies.get('session')
+                if not cookie or resolver is None:
+                    raise PermissionError
+                device = resolver(cookie)
+                if session is not None and session != device:
+                    raise PermissionError
+                session = device
             if not session or policy is None:
                 raise PermissionError
             scope, envelope = policy(session, task_id, step_id)
@@ -33,11 +43,11 @@ def register(registry):
             return JSONResponse({'code': 'not_permitted'}, status_code=403)
 
     @router.get('')
-    def current(task_id: str, step_id: str, session: Session = None):
-        return read(task_id, step_id, session, history=False)
+    def current(task_id: str, step_id: str, session: Session = None, cookie: WebSession = None):
+        return read(task_id, step_id, session, cookie, history=False)
 
     @router.get('/history')
-    def progress_history(task_id: str, step_id: str, session: Session = None):
-        return read(task_id, step_id, session, history=True)
+    def progress_history(task_id: str, step_id: str, session: Session = None, cookie: WebSession = None):
+        return read(task_id, step_id, session, cookie, history=True)
 
     registry.routers.append(router)

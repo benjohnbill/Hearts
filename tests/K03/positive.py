@@ -2,64 +2,78 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 
-def ordered_install():
-    from server.migrations.index import plan
-
-    with TemporaryDirectory() as directory:
-        root = Path(directory)
-        (root / 'A01').mkdir()
-        (root / 'Z01').mkdir()
-        (root / 'A01/manifest').write_text('{"depends_on":["Z01"],"files":["child.sql"]}')
-        (root / 'Z01/manifest').write_text('{"depends_on":[],"files":["base.sql"]}')
-        assert [path.name for path in plan(root)] == ['base.sql', 'child.sql']
-
-
-def prior_database():
+def database_upgrades():
     import psycopg
     from server.migrations.index import migrate
 
-    with TemporaryDirectory() as directory, psycopg.connect() as db:
+    with psycopg.connect(autocommit=True) as admin:
+        admin.execute('CREATE DATABASE clean_install')
+        admin.execute('CREATE DATABASE prior_install')
+    with TemporaryDirectory() as directory, psycopg.connect(dbname='prior_install') as prior:
         root = Path(directory)
         (root / 'Z01').mkdir()
         (root / 'Z01/manifest').write_text('{"depends_on":[],"files":["base.sql"]}')
         (root / 'Z01/base.sql').write_text('CREATE TABLE pending (revision int);')
-        migrate(db, root)
-        db.execute('INSERT INTO pending VALUES (8)')
-        db.commit()
+        migrate(prior, root)
+        prior.execute('INSERT INTO pending VALUES (8)')
+        prior.commit()
         (root / 'A01').mkdir()
         (root / 'A01/manifest').write_text('{"depends_on":["Z01"],"files":["upgrade.sql"]}')
         (root / 'A01/upgrade.sql').write_text('ALTER TABLE pending ADD COLUMN wake timestamptz;')
-        migrate(db, root)
-        migrate(db, root)
-        assert db.execute('SELECT revision, wake FROM pending').fetchall() == [(8, None)]
-        db.execute('DROP TABLE pending')
+        with psycopg.connect(dbname='clean_install') as clean:
+            migrate(clean, root)
+            clean.execute('INSERT INTO pending (revision, wake) VALUES (3, NULL)')
+            assert clean.execute('SELECT revision, wake FROM pending').fetchall() == [(3, None)]
+        migrate(prior, root)
+        migrate(prior, root)
+        assert prior.execute('SELECT revision, wake FROM pending').fetchall() == [(8, None)]
+
+
+def web_status():
+    import os
+    import shutil
+    import subprocess
+    from tests.C00.browser import build
+    from tests.K03.fixture import compose
+
+    web = build()
+    shutil.copy('tests/K03/status.mjs', web)
+    endpoint = compose('port', 'api', '8000', capture_output=True, text=True).stdout.strip()
+    subprocess.run(['node', 'status.mjs'], cwd=web, check=True,
+                   env={**os.environ, 'HEARTS_API': 'http://' + endpoint})
 
 
 if __name__ == '__main__':
     import os
+    import subprocess
     from datetime import datetime, timedelta
     from tests.K03.fixture import cluster, compose
 
-    ordered_install()
     os.environ['HEARTS_EXTENSION'] = '/app/tests/K03/extensions'
     with cluster():
         compose('run', '--rm', '-T', 'migrate', 'python', '-c',
-                'from tests.K03.positive import prior_database; prior_database()')
-        compose('run', '--rm', '-T', 'api', 'python', '-c',
-                'from tests.K03.examples import persisted; persisted()')
+                'from tests.K03.positive import database_upgrades; database_upgrades()')
+        initial = compose('run', '--rm', '-T', 'api', 'python', '-c',
+                          'from tests.K03.examples import persisted; persisted()', stdout=subprocess.PIPE, text=True)
+        assert initial.stdout.splitlines().count('H10 received') == 1
         compose('up', '--detach', '--wait', '--wait-timeout', '20', 'api')
 
         def read_status(revision):
             compose('exec', '-T', 'api', 'python', '-c',
                     f'from tests.K03.control import status; status({revision})')
 
+        def run_worker(clock, exit_code, receipts):
+            run = compose('run', '--rm', '-T', '-e', f'HEARTS_NOW={clock}', 'worker',
+                          'python', '-m', 'server.bootstrap.worker', '--once',
+                          check=False, stdout=subprocess.PIPE, text=True)
+            assert run.returncode == exit_code
+            assert run.stdout.splitlines().count('H10 received') == receipts
+
         read_status(1)
-        lost = compose('run', '--rm', '-T', 'worker', 'python', '-m', 'server.bootstrap.worker',
-                       '--once', check=False)
-        assert lost.returncode == 73
+        run_worker(os.environ['HEARTS_NOW'], 73, 1)
         read_status(2)
         recovery = datetime.fromisoformat(os.environ['HEARTS_NOW']) + timedelta(minutes=1)
-        compose('run', '--rm', '-T', '-e', f'HEARTS_NOW={recovery.isoformat()}', 'worker',
-                'python', '-m', 'server.bootstrap.worker', '--once')
+        run_worker(recovery.isoformat(), 0, 2)
         read_status(4)
+        web_status()
     print('clean install, upgrade, trace receipt, worker loss and 4 ordered revisions passed')

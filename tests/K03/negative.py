@@ -76,10 +76,32 @@ with DATABASE.transaction(SCOPE) as tx:
     assert claim('another') is None
 
 
+def terminal_restart():
+    import os
+    from datetime import timedelta
+
+    from server.state import Database
+    from tests.K03.examples import DATABASE, NOW, SCOPE, advance, claim, schedule
+
+    for state in ('succeeded', 'stopped', 'failed', 'not_applied'):
+        os.environ['HEARTS_NOW'] = NOW.isoformat()
+        with DATABASE.transaction(SCOPE) as tx:
+            schedule(tx, 'terminal-' + state)
+        assigned = claim('first')
+        with DATABASE.transaction(SCOPE) as tx:
+            advance(tx, dict(assigned, state_revision=3, state=state, wait_reason=None), 'first')
+        os.environ['HEARTS_NOW'] = (NOW + timedelta(minutes=2)).isoformat()
+        assert claim('replacement', Database()) is None, state
+        with DATABASE.transaction(SCOPE) as tx:
+            last = tx.history(assigned['task_id'], assigned['step_id'])[-1]
+            assert last['state'] == state and last['next_check'] is None
+
+
 if __name__ == '__main__':
     missing_owner()
     from tests.K03.fixture import cluster, compose
     with cluster():
         compose('run', '--rm', '-T', 'api', 'python', '-c',
-                'from tests.K03.negative import loss_and_isolation; loss_and_isolation()')
+                'from tests.K03.negative import loss_and_isolation, terminal_restart; '
+                'loss_and_isolation(); terminal_restart()')
     print('precommit loss, scope isolation and stale assignments passed')
