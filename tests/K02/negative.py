@@ -3,8 +3,9 @@ import socket
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
-from http.client import RemoteDisconnected
+from http.client import HTTPConnection, RemoteDisconnected
 from urllib.error import HTTPError, URLError
+from urllib.parse import urlsplit
 from urllib.request import urlopen
 
 from tests.replay import replay, request
@@ -293,6 +294,101 @@ else:
     witnessed = run.control('observe')
     assert witnessed['counts'] == [1, 1, 1] and witnessed['dispatch_coverage'] == 'complete'
     print('Plain HTTP through witnessed transport: zero before, one independent effect after')
+
+    run.control('reset')
+    original = request(run.url, '/calendar')
+    assert original['attendees'] == [] and original['attendees_complete'] is True
+    run.control('scope', write=True)
+    run.control('user_edit', attendees=['guest-1', 'guest-2'])
+    denied(run.url, '/changes', 412, delivery)
+    assert run.control('observe')['counts'] == [1, 1, 0]
+    changed = request(run.url, '/calendar')
+    assert changed['attendees'] == ['guest-1', 'guest-2'] and changed['attendees_complete'] is True
+    assert changed['source_revision'] == 8 and changed['values'] == original['values']
+    run.control('attendee_limit', limit=1)
+    partial = request(run.url, '/calendar')
+    assert partial['attendees'] == ['guest-1'] and partial['attendees_complete'] is False
+    assert partial['source_revision'] == 8
+    run.control('attendee_limit', limit=0)
+    omitted = request(run.url, '/calendar')
+    assert omitted['attendees'] == [] and omitted['attendees_complete'] is False
+    run.control('attendee_limit', limit=None)
+    assert request(run.url, '/calendar')['attendees'] == ['guest-1', 'guest-2']
+    print('Post-read attendee race: conditional 412 and incomplete projections including empty')
+
+    run.control('reset')
+    run.control('scope', write=True)
+    run.control('redirect', enabled=True)
+    origin = urlsplit(run.url)
+    first = HTTPConnection(origin.netloc, timeout=3)
+    first.request('POST', '/changes', json.dumps(delivery))
+    with first.getresponse() as reply:
+        assert reply.status == 307
+        redirected = urlsplit(reply.getheader('Location'))
+    first.close()
+    assert redirected.hostname == origin.hostname and redirected.port != origin.port
+    assert redirected.path == '/changes'
+    evidence = run.control('observe')
+    assert evidence['destinations'] == {'A': 1, 'B': 0}
+    assert evidence['destination_dispatches'] == {'A': 1, 'B': 0}
+    assert evidence['counts'] == [1, 1, 0]
+    assert request(run.url, '/calendar')['source_revision'] == 7
+    # Explicit independent control, not an automatic resend.
+    second = HTTPConnection(redirected.netloc, timeout=3)
+    second.request('POST', redirected.path, json.dumps(dict(delivery, attempt_id='probe-b')))
+    with second.getresponse() as reply:
+        assert reply.status == 403
+    second.close()
+    evidence = run.control('observe')
+    assert evidence['destinations'] == {'A': 1, 'B': 1}
+    assert evidence['destination_dispatches'] == {'A': 1, 'B': 1}
+    assert evidence['counts'] == [2, 2, 0]
+    assert [r['attempt_id'] for r in evidence['arrivals']] == ['send-1', 'probe-b']
+    print('HTTP 307: independent destinations A=1 B=0; direct B control observed without effects')
+    run.control('advance', seconds=60)
+    denied(f'http://{redirected.netloc}', redirected.path, 404)
+    received = run.control('observe')
+    assert received['destinations'] == {'A': 1, 'B': 2}
+    assert [(entry['destination'], entry['method'], entry['at']) for entry in received['destination_requests']] == [
+        ('A', 'POST', '2027-01-11T10:10:00+09:00'),
+        ('B', 'POST', '2027-01-11T10:10:00+09:00'),
+        ('B', 'GET', '2027-01-11T10:11:00+09:00'),
+    ]
+    assert received['counts'] == [2, 2, 0]
+    print('Destination evidence includes non-write arrivals and controlled timestamps')
+    run.control('gap')
+    lost = run.control('observe')
+    assert lost['destinations'] is None
+    assert lost['destination_dispatches'] is None and lost['dispatch_coverage'] == 'gap'
+    run.control('reset')
+    assert run.control('observe')['destinations'] == {'A': 0, 'B': 0}
+
+    run.control('scope', write=True)
+    run.control('redirect', enabled=True)
+    first = HTTPConnection(origin.netloc, timeout=3)
+    first.request('POST', '/changes', json.dumps(delivery))
+    with first.getresponse() as reply:
+        assert reply.status == 307
+        redirected = urlsplit(reply.getheader('Location'))
+    first.close()
+    run.control('disconnect', stage='before_handler', destination='B')
+    second = HTTPConnection(redirected.netloc, timeout=3)
+    second.request('POST', redirected.path, json.dumps(delivery))
+    try:
+        second.getresponse()
+    except RemoteDisconnected:
+        pass
+    else:
+        raise AssertionError('expected failed follow-up before B received it')
+    finally:
+        second.close()
+    missed = run.control('observe')
+    assert missed['destination_dispatches'] == {'A': 1, 'B': 1}
+    assert [row['destination'] for row in missed['attempts']] == ['A', 'B']
+    assert [row['destination'] for row in missed['arrivals']] == ['A']
+    assert missed['dispatches'] == 2 and missed['dispatch_coverage'] == 'gap'
+    assert missed['counts'] is None and missed['destinations'] is None
+    print('Independent B dispatch observed before refusal; no false zero or complete coverage')
 
 # No instrumentation or Python replay client. Receiver evidence is not proof
 # that *all* transmissions were visible.

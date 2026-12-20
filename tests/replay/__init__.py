@@ -5,7 +5,7 @@ import subprocess
 from contextlib import contextmanager
 from urllib.request import Request, urlopen
 
-from .transport import transport
+from .transport import control, transport
 
 
 def request(url, path, body=None, *, session=None):
@@ -18,11 +18,15 @@ def request(url, path, body=None, *, session=None):
 
 
 class Replay:
-    def __init__(self, process, name):
+    def __init__(self, process, name, internal):
+        self.internal = internal
         self.observer = None
         self.process = process
         if process.stdout.readline().strip() != 'ready':
             raise RuntimeError('synthetic provider unavailable')
+        if internal:
+            self.url = f'http://{name}:8080'
+            return
         port = subprocess.check_output(['docker', 'port', name, '8080/tcp'], text=True).strip()
         if not port.startswith('127.0.0.1:'):
             raise RuntimeError('expected a loopback provider')
@@ -30,49 +34,36 @@ class Replay:
         self.url = 'http://' + port
 
     def control(self, command, **params):
-        if command == 'disconnect' and params['stage'] == 'before_handler':
-            if not self.observer:
-                raise ValueError('first-hop injection needs a witnessed transport')
-            with self.observer.lock:
-                self.observer.disconnect = True
-            return
+        if not self.internal and (command == 'redirect' or
+                                  command == 'disconnect' and params['stage'] == 'before_handler'):
+            return control(self.observer, command, params)
         print(json.dumps([command, params]), file=self.process.stdin, flush=True)
         result = json.loads(self.process.stdout.readline())
-        if command == 'reset' and self.observer:
-            with self.observer.lock:
-                self.observer.sent = 0
-                self.observer.disconnect = False
-        elif command == 'observe':
-            result['receiver_counts'] = result['counts']
-            coverage = 'unwitnessed'
-            result['dispatches'] = None
-            if self.observer:
-                with self.observer.lock:
-                    result['dispatches'] = self.observer.sent
-                complete = self.observer.thread.is_alive() and len(result['attempts']) == result['dispatches']
-                coverage = 'complete' if complete else 'gap'
-            result['dispatch_coverage'] = coverage
-            if coverage != 'complete':
-                result['counts'] = None
-        return result
+        return result if self.internal else control(self.observer, command, params, result)
 
 
 @contextmanager
-def replay(*, witnessed=False):
+def replay(*, witnessed=False, compose=False):
     """Use witnessed=True and route all product HTTP through run.url for full counts.
 
+    Inside K03 cluster(), use compose=True with witnessed=True. The URL is
+    on the project's internal state network. The cluster owns its teardown.
     Otherwise only receiver_counts is available: a receiver cannot observe
     a failed connection to itself. No Python helper or special headers required.
     """
-    project = os.environ['COMPOSE_PROJECT_NAME'] + '-replay'
-    compose = ['docker', 'compose', '-p', project]
+    if compose and not witnessed:
+        raise ValueError('internal replay requires witnessed=True')
+    name = os.environ['COMPOSE_PROJECT_NAME'] + '-replay'
+    cli = ['docker', 'compose']
+    if not compose:
+        cli.extend(['-p', name])
+    service = ['replay-internal'] if compose else ['--service-ports', 'replay']
     try:
-        with subprocess.Popen([*compose, 'run', '--no-deps', '--rm', '-T', '--name', project,
-                               '--service-ports', 'replay'], text=True,
+        with subprocess.Popen([*cli, 'run', '--no-deps', '--rm', '-T', '--name', name, *service], text=True,
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE) as process:
             try:
-                run = Replay(process, project)
-                if witnessed:
+                run = Replay(process, name, compose)
+                if witnessed and not compose:
                     with transport(run.destination) as observer:
                         run.observer = observer
                         run.url = f'http://127.0.0.1:{observer.server_port}'
@@ -84,4 +75,5 @@ def replay(*, witnessed=False):
                 if process.wait(timeout=10):
                     raise RuntimeError('synthetic provider exited abnormally')
     finally:
-        subprocess.run([*compose, 'down', 'replay'], check=True)
+        if not compose:
+            subprocess.run([*cli, 'down', 'replay'], check=True)

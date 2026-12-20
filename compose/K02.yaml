@@ -1,19 +1,38 @@
+x-offline: &offline
+  image: python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
+  pull_policy: never
+  read_only: true
+  user: '65534:65534'
+  cap_drop: [ALL]
+  networks: [state]
+
+x-provider: &provider
+  <<: *offline
+  volumes:
+    - ./tests/providers:/app/tests/providers:ro
+    - ./tests/receiver:/app/tests/receiver:ro
+    - ./tests/replay:/app/tests/replay:ro
+  working_dir: /app
+  command: [python, -B, -u, -m, tests.providers]
+
 services:
   replay:
-    image: python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
-    pull_policy: never
-    read_only: true
-    user: '65534:65534'
-    cap_drop: [ALL]
+    <<: *provider
     environment:
       HEARTS_NOW: ${HEARTS_NOW:?run through make case}
     networks: [synthetic]
     ports: ['127.0.0.1::8080']
-    volumes:
-      - ./tests/providers:/app/tests/providers:ro
-      - ./tests/receiver:/app/tests/receiver:ro
-    working_dir: /app
-    command: [python, -B, -u, -m, tests.providers]
+  replay-internal:
+    <<: *provider
+    hostname: ${COMPOSE_PROJECT_NAME}-replay
+    environment:
+      HEARTS_NOW: ${HEARTS_NOW:?run through make case}
+      HEARTS_WITNESS: '1'
+  replay-consumer:
+    <<: *offline
+
 networks:
   synthetic:
     driver: bridge
+  state:
+    internal: true
