@@ -35,10 +35,40 @@ class Outbox:
             VALUES (%s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING
         ''', (*_identity(tx, record), dedup_key, transport)).rowcount == 1
 
+    def _current(self, tx, delivery_id):
+        # D04 resolves the decision, rights and dependencies under the account lock.
+        policy = self.registry.policies.get('delivery')
+        if policy is None:
+            raise PermissionError('no delivery authority')
+        record, authority, refs = policy(tx, delivery_id)
+        handoffs.receive('Delivery', record, session=authority['delivery_session'], authority=authority, now=now())
+        if record['delivery_id'] != delivery_id:
+            raise PermissionError('wrong delivery')
+        require(tx, Ref('session', record['device_session']), *refs)
+        return _identity(tx, record)
+
+    def transfer(self, tx: Transaction, delivery_id: str, *, dedup_key: str):
+        """Only a currently authorized successor can take the same still-queued wake."""
+        require(tx)
+        identity = self._current(tx, delivery_id)
+        moved, = tx.connection.execute('''
+            SELECT prevention.transfer_wake(%s, %s, %s, %s, %s, %s, %s)
+        ''', (*identity, dedup_key)).fetchone()
+        if not moved:
+            raise PermissionError('delivery unavailable')
+
     def pending(self, tx: Transaction):
         rows = tx.connection.execute('''
             SELECT delivery_id FROM prevention.delivery WHERE outcome IS NULL AND NOT withdrawn
             ORDER BY delivery_id
+        ''')
+        return [key for key, in rows]
+
+    def pending_withdrawals(self, tx: Transaction):
+        """D04 replays only the idempotent removal until acknowledged."""
+        rows = tx.connection.execute('''
+            SELECT delivery_id FROM prevention.delivery
+            WHERE withdrawn AND outcome IS NOT NULL AND NOT removed ORDER BY delivery_id
         ''')
         return [key for key, in rows]
 
@@ -54,19 +84,12 @@ class Outbox:
             name, outcome, *expected = row
             if outcome:
                 return outcome
-            # The policy resolves current decision, access and dependencies in this transaction.
-            policy = self.registry.policies.get('delivery')
-            if policy is None:
-                raise PermissionError('no delivery authority')
-            record, authority, refs = policy(tx, delivery_id)
-            device = expected[1]
-            require(tx, Ref('session', device), *refs)
-            handoffs.receive('Delivery', record, session=device, authority=authority, now=now())
-            if _identity(tx, record) != tuple(expected):
+            if self._current(tx, delivery_id) != tuple(expected):
                 raise PermissionError('stale delivery')
+            device = expected[1]
             transport: PushTransport = self.registry.push_transports[name]
             tx.connection.execute('''
-                UPDATE prevention.delivery SET outcome = 'unknown' WHERE delivery_id = %s
+                UPDATE prevention.delivery SET outcome = 'unknown', in_flight = true WHERE delivery_id = %s
             ''', (delivery_id,))
         # Worker loss at any point from here on must not issue another wake.
         try:
@@ -77,21 +100,28 @@ class Outbox:
             outcome = 'unknown'
         with self.registry.database.transaction(scope) as tx:
             withdrawn, = tx.connection.execute('''
-                UPDATE prevention.delivery SET outcome = %s WHERE delivery_id = %s RETURNING withdrawn
+                UPDATE prevention.delivery SET outcome = %s, in_flight = false
+                WHERE delivery_id = %s RETURNING withdrawn
             ''', (outcome, delivery_id)).fetchone()
         if withdrawn:
             # A concurrent withdrawal could have reached the phone before the wake.
-            transport.withdraw(device, {'reference': expected[2]})
+            self.withdraw(scope, delivery_id)
         return outcome
 
     def withdraw(self, scope: Scope, delivery_id: str):
         with self.registry.database.transaction(scope) as tx:
             row = tx.connection.execute('''
                 UPDATE prevention.delivery SET withdrawn = true WHERE delivery_id = %s
-                RETURNING transport, device, reference, outcome
+                RETURNING transport, device, reference, outcome, in_flight, removed
             ''', (delivery_id,)).fetchone()
             if not row:
                 raise PermissionError('delivery unavailable')
-        name, device, reference, outcome = row
-        if outcome:
-            self.registry.push_transports[name].withdraw(device, {'reference': reference})
+        name, device, reference, outcome, in_flight, removed = row
+        if outcome is None or removed:
+            return
+        self.registry.push_transports[name].withdraw(device, {'reference': reference})
+        # A wake still in flight could arrive after this acknowledgement.
+        if not in_flight:
+            with self.registry.database.transaction(scope) as tx:
+                tx.connection.execute('UPDATE prevention.delivery SET removed = true WHERE delivery_id = %s',
+                                      (delivery_id,))

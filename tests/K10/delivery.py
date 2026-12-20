@@ -78,6 +78,33 @@ class Delivery(TestCase):
         self.assertEqual(self.box.send(SCOPE, self.key), 'accepted')
         self.assertEqual(len(self.phone.received), 1)
 
+    def test_transfer_only_unattempted_current_decision(self):
+        db = self.registry.database
+        self.enqueue(self.record)
+        successor = SCOPE._replace(agent_id='next-agent')
+        self.record = dict(self.record, agent_id=successor.agent_id)
+        with self.assertRaises(PermissionError), db.transaction(successor) as tx:
+            self.box.transfer(tx, self.key, dedup_key=self.key)
+        next_rights = dict(authority, agent_id=successor.agent_id)
+        self.registry.policies['delivery'] = lambda tx, key: (self.record, next_rights, ())
+        with self.assertRaises(PermissionError):
+            self.box.send(SCOPE, self.key)
+        with db.transaction(successor) as tx:
+            self.box.transfer(tx, self.key, dedup_key=self.key)
+        with db.transaction(SCOPE) as tx:
+            self.assertNotIn(self.key, self.box.pending(tx))
+        with db.transaction(successor) as tx:
+            self.assertIn(self.key, self.box.pending(tx))
+        self.phone.outcome = 'unknown'
+        self.assertEqual(self.box.send(successor, self.key), 'unknown')
+        self.record = dict(self.record, agent_id=SCOPE.agent_id)
+        self.registry.policies['delivery'] = lambda tx, key: (self.record, authority, ())
+        with self.assertRaises(PermissionError), db.transaction(SCOPE) as tx:
+            self.box.transfer(tx, self.key, dedup_key=self.key)
+        with self.assertRaises(PermissionError):
+            self.box.send(SCOPE, self.key)
+        self.assertEqual(len(self.phone.received), 1)
+
     def test_revocation_or_replacement_blocks_queued_delivery(self):
         from server.gates import Ref, prevent
 
@@ -95,6 +122,75 @@ class Delivery(TestCase):
         with self.assertRaises(PermissionError):
             self.box.send(SCOPE, self.key)
         self.assertFalse(self.phone.received)
+
+    def recover_removal(self):
+        restarted = discover()
+        restarted.push_transports['phone'] = self.phone
+        with restarted.database.transaction(SCOPE) as tx:
+            self.assertIn(self.key, restarted.outbox.pending_withdrawals(tx))
+            self.assertNotIn(self.key, restarted.outbox.pending(tx))
+        restarted.outbox.withdraw(SCOPE, self.key)
+        with restarted.database.transaction(SCOPE) as tx:
+            self.assertNotIn(self.key, restarted.outbox.pending_withdrawals(tx))
+        self.assertFalse(self.phone.visible)
+        self.assertEqual(len(self.phone.received), 1)
+
+    def test_withdrawal_survives_process_exit_after_commit(self):
+        import subprocess
+        import sys
+
+        self.enqueue(self.record)
+        self.assertEqual(self.box.send(SCOPE, self.key), 'accepted')
+        crashed = subprocess.run([sys.executable, '-c', '''
+import os
+import sys
+from server.bootstrap import discover
+from tests.K03.examples import SCOPE
+class Interrupted:
+    def withdraw(self, device, wake):
+        os._exit(75)
+registry = discover()
+registry.push_transports['phone'] = Interrupted()
+registry.outbox.withdraw(SCOPE, sys.argv[1])
+''', self.key])
+        self.assertEqual(crashed.returncode, 75)
+        self.assertTrue(self.phone.visible)
+        self.recover_removal()
+
+    def test_interrupted_late_compensation_is_discoverable(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Event
+
+        sending, release = Event(), Event()
+
+        class Late(Phone):
+            def send(self, device, wake):
+                sending.set()
+                if not release.wait(4):
+                    raise TimeoutError
+                return super().send(device, wake)
+
+            def withdraw(self, device, wake):
+                if release.is_set():
+                    raise ConnectionError('transport lost before compensating removal')
+                super().withdraw(device, wake)
+
+        peer = self.enterContext(Late())
+        self.registry.push_transports['phone'] = peer
+        self.enqueue(self.record)
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            first = pool.submit(self.box.send, SCOPE, self.key)
+            self.assertTrue(sending.wait(3))
+            try:
+                self.box.withdraw(SCOPE, self.key)
+            finally:
+                release.set()
+            with self.assertRaises(ConnectionError):
+                first.result()
+        self.assertTrue(peer.visible)
+        self.phone = peer
+        release.clear()
+        self.recover_removal()
 
     def test_withdrawal_during_transport_cannot_leave_a_visible_alert(self):
         from concurrent.futures import ThreadPoolExecutor

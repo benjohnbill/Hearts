@@ -1,5 +1,8 @@
 from unittest import TestCase
 
+if __name__ != '__main__':
+    from tests.K10.attempts import approval
+
 
 class Races(TestCase):
     def setUp(self):
@@ -15,9 +18,10 @@ class Races(TestCase):
         self.operation = 'operation-' + self.task
         self.sink = self.enterContext(ExternalSink(NOW))
         self.sink.seed(SCOPE.account_id, 'item-1', 7, {})
-        with self.db.transaction(SCOPE) as tx:
-            bind(tx, self.task, self.operation)
-            bind(tx, self.task, 'later-' + self.operation)
+        for assignee in (SCOPE, self.next_scope):
+            with self.db.transaction(assignee) as tx:
+                bind(tx, self.task, self.operation)
+                bind(tx, self.task, 'later-' + self.operation)
 
     def wait_for_block(self, tx, pid, future):
         from time import monotonic
@@ -81,7 +85,7 @@ class Races(TestCase):
     def send(self, tx):
         from server.gates import dispatch
         from tests.K01.checks import delivery
-        dispatch(tx, self.task, self.operation, 'attempt')
+        dispatch(tx, approval(tx, self.task, self.operation), 'attempt')
         return dict(delivery, account_id=self.scope.account_id, operation_key=self.operation,
                     attempt_id='attempt')
 
@@ -97,8 +101,37 @@ class Races(TestCase):
         with self.assertRaises(PermissionError):
             self.deliver(result.result())
         with self.db.transaction(self.next_scope) as tx:
-            dispatch(tx, self.task, 'later-' + self.operation, 'other')
+            dispatch(tx, approval(tx, self.task, 'later-' + self.operation), 'other')
         self.assertEqual(self.sink.counts(), (0, 0, 0))
+
+    def test_session_withdrawal_serializes_before_authorization(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from queue import Queue
+        from server.gates import Ref, prevent, require
+
+        initiator = Ref('session', 'current-device')
+        revoked = Ref('session', 'offline-device')
+        started = Queue()
+
+        def read():
+            with self.db.transaction(self.next_scope) as tx:
+                started.put(tx.connection.info.backend_pid)
+                require(tx, revoked)
+                return tx.history(self.task, 'step')
+
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            with self.db.transaction(self.scope) as tx:
+                require(tx, initiator, withdrawing_session=True)
+                reader = pool.submit(read)
+                self.wait_for_block(tx, started.get(timeout=5), reader)
+                prevent(tx, revoked)
+            with self.assertRaises(PermissionError):
+                reader.result()
+        with self.db.transaction(self.scope) as tx:
+            require(tx, initiator)
+        with self.assertRaises(PermissionError), self.db.transaction(self.scope) as tx:
+            require(tx, initiator)
+            prevent(tx, Ref('session', 'unscheduled-upgrade'))
 
     def test_rechecked_credential_stays_locked_through_use(self):
         from server.gates import Ref, prevent, require, session_digest
@@ -141,7 +174,7 @@ class Races(TestCase):
         self.assertEqual(result.result(), NOW)
         for operation in (self.operation, 'later-' + self.operation):
             with self.assertRaises(PermissionError), self.db.transaction(self.scope) as tx:
-                dispatch(tx, self.task, operation, 'another-attempt')
+                dispatch(tx, approval(tx, self.task, operation, decision='new'), 'another-attempt')
         self.assertEqual(self.sink.counts(), (1, 1, 1))
         self.assertEqual(self.sink.state(self.scope.account_id, 'item-1'), (8, {'marker': 'new'}))
 
@@ -214,7 +247,7 @@ class Storage(TestCase):
             for ref in refs:
                 prevent(tx, ref)
             stop(tx, 'stopped')
-            dispatch(tx, 'attempted', 'attempted', 'first')
+            dispatch(tx, approval(tx, 'attempted', 'attempted'), 'first')
         with restore(self.admin) as schema:
             tables = [sql.Identifier(schema, name) for name in snapshot]
             self.admin.execute(sql.SQL('TRUNCATE ') + sql.SQL(', ').join(tables))
@@ -230,12 +263,12 @@ class Storage(TestCase):
             with self.assertRaises(PermissionError), self.db.transaction(SCOPE) as tx:
                 require(tx, ref)
             with self.assertRaises(PermissionError), self.db.transaction(SCOPE) as tx:
-                dispatch(tx, 'independent', 'independent', 'dependent', ref)
+                dispatch(tx, approval(tx, 'independent', 'independent'), 'dependent', ref)
         for task in ('stopped', 'attempted'):
             with self.assertRaises(PermissionError), self.db.transaction(SCOPE) as tx:
-                dispatch(tx, task, task, 'after-restore')
+                dispatch(tx, approval(tx, task, task, decision='new'), 'after-restore')
         with self.db.transaction(SCOPE) as tx:
-            dispatch(tx, 'independent', 'independent', 'permitted')
+            dispatch(tx, approval(tx, 'independent', 'independent'), 'permitted')
 
     def test_failed_prevention_rolls_back_every_producer_change(self):
         import psycopg
@@ -252,7 +285,7 @@ class Storage(TestCase):
                     if kind == 'stop':
                         stop(tx, kind)
                     elif kind == 'possible':
-                        dispatch(tx, kind, 'operation', 'attempt')
+                        dispatch(tx, approval(tx, kind, 'operation'), 'attempt')
                     else:
                         prevent(tx, Ref(kind, 'dependency'))
                 with self.db.transaction(SCOPE) as tx:

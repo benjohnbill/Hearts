@@ -1,16 +1,18 @@
 """Use the caller's authorized K03 transaction. Never hold it over an external call."""
 from contextlib import contextmanager
+from datetime import datetime, timedelta
 from typing import NamedTuple
 
 import psycopg
 
+from contracts import core, handoffs
 from server.state import Transaction, now
 
 
 def available(connection):
     """Pin the current store until commit. Do not queue an old read behind a restore."""
     try:
-        connection.execute('LOCK TABLE prevention.store, prevention.record IN ACCESS SHARE MODE NOWAIT')
+        connection.execute('LOCK TABLE prevention.store, prevention.record, prevention.terminal IN ACCESS SHARE MODE NOWAIT')
         if not connection.execute('SELECT 1 FROM prevention.store WHERE initialized').fetchone():
             raise PermissionError('uninitialized prevention store')
     except psycopg.Error as error:
@@ -64,10 +66,18 @@ def _account(tx, *, revoke_session=False):
     # Owner-wide session revocation conflicts with all users of that session, even
     # when the device is working on a different account. Account locks use the
     # separate two-integer key space. A hash collision only adds contention.
-    if revoke_session:
-        tx.connection.execute('SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))', (tx.scope.owner_id,))
-    else:
-        tx.connection.execute('SELECT pg_advisory_xact_lock_shared(hashtextextended(%s, 0))', (tx.scope.owner_id,))
+    # Track the order transaction-locally, including savepoint rollbacks. Never
+    # upgrade behind another reader that could be waiting on our account lock.
+    mode, = tx.connection.execute("SELECT current_setting('hearts.owner_lock', true)").fetchone()
+    if mode == 'shared' and revoke_session:
+        raise PermissionError('reserve session withdrawal before authorization')
+    if not mode:
+        if revoke_session:
+            tx.connection.execute('SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))', (tx.scope.owner_id,))
+            tx.connection.execute("SET LOCAL hearts.owner_lock = 'exclusive'")
+        else:
+            tx.connection.execute('SELECT pg_advisory_xact_lock_shared(hashtextextended(%s, 0))', (tx.scope.owner_id,))
+            tx.connection.execute("SET LOCAL hearts.owner_lock = 'shared'")
     tx.connection.execute('SELECT pg_advisory_xact_lock(hashtext(%s), hashtext(%s))',
                           (tx.scope.owner_id, tx.scope.account_id or ''))
 
@@ -86,9 +96,9 @@ def prevent(tx: Transaction, ref: Ref):
     ''', (_target(tx, ref), *ref, now()))
 
 
-def require(tx: Transaction, *refs: Ref):
-    """Check the dependencies of this read, reindex or send while holding the account lock."""
-    _account(tx)
+def require(tx: Transaction, *refs: Ref, withdrawing_session=False):
+    """Check before use. K04 must reserve a session withdrawal on its first check."""
+    _account(tx, revoke_session=withdrawing_session)
     for ref in refs:
         if tx.connection.execute('''
             SELECT 1 FROM prevention.record WHERE account_id = %s AND kind = %s AND subject = %s
@@ -133,21 +143,75 @@ def bind(tx: Transaction, task_id: str, operation_key: str):
     ''', (task_id, operation_key))
 
 
-def dispatch(tx: Transaction, task_id: str, operation_key: str, attempt_id: str, *refs: Ref):
-    """C07: under all gates record a possible send before any external effect."""
-    require(tx, *refs)
+def _operation(tx, record, refs):
+    if any(record[key] != getattr(tx.scope, key) for key in ('owner_id', 'requester_id', 'agent_id')):
+        raise PermissionError('wrong operation scope')
+    task_id, operation_key = record['task_id'], record['operation_key']
+    require(tx, Ref('session', record['device_session']), *refs)
     _lock(tx, 'task', task_id)
     _lock(tx, 'operation', operation_key)
+    binding = tx.connection.execute('''
+        SELECT binding_id FROM operation_gate WHERE task_id = %s AND operation_key = %s
+    ''', (task_id, operation_key)).fetchone()
+    if not binding:
+        raise PermissionError('unbound operation')
+    latest = tx.connection.execute('''
+        SELECT r.ordinal, r.attempt_id, r.binding_id, r.step_id, r.recorded_at, t.recorded_at
+        FROM prevention.record r LEFT JOIN prevention.terminal t
+          ON (t.owner_id, t.operation_key, t.attempt_id) = (r.owner_id, r.subject, r.attempt_id)
+        WHERE r.kind = 'send' AND r.subject = %s ORDER BY r.ordinal DESC LIMIT 1
+    ''', (operation_key,)).fetchone()
+    return binding[0], latest
+
+
+def confirm_non_application(tx: Transaction, result: dict, *refs: Ref, session: str, authority: dict):
+    """C08 alone attests that an exact H08 receipt rules out any late effect."""
+    handoffs.receive('H08', result, session=session, authority=authority, now=now())
+    identity = tuple(result[key] for key in ('task_id', 'step_id', 'operation_key', 'attempt_id', 'state_revision'))
+    attested = authority['result_disclosures'][identity]
+    if (attested.get('no_late_effect') is not True or result['request_outcome'] != 'not_applied'
+            or result['verdict'] != 'unmet' or not result.get('receipt_ref')):
+        raise PermissionError('no terminal non-application proof')
+    binding, latest = _operation(tx, result, refs)
+    if not latest:
+        raise PermissionError('missing attempt')
+    _, attempt, original, step, started, resolved = latest
+    instant = now()
+    if (binding != original or step != result['step_id'] or attempt != result['attempt_id'] or resolved is not None
+            or not started <= datetime.fromisoformat(result['verified_at']) <= instant):
+        raise PermissionError('wrong or already resolved attempt')
+    tx.connection.execute('''
+        INSERT INTO prevention.terminal (operation_key, attempt_id, proof_ref, recorded_at)
+        VALUES (%s, %s, %s, %s)
+    ''', (result['operation_key'], attempt, result['receipt_ref'], instant))
+
+
+def dispatch(tx: Transaction, approval: dict, attempt_id: str, *refs: Ref):
+    """C07 supplies a currently authorized H06. Commit before any external effect."""
+    core.validate('H06', approval)
+    binding, latest = _operation(tx, approval, refs)
+    task_id, operation_key = approval['task_id'], approval['operation_key']
+    approved = datetime.fromisoformat(approval['approved_at'])
+    instant = now()
+    grant = approval['grant']
+    if (approval['change']['account_id'] != tx.scope.account_id
+            or not datetime.fromisoformat(grant['valid_from']) <= approved <= instant
+            or instant >= min(approved + timedelta(minutes=10), datetime.fromisoformat(approval['expires_at']),
+                              datetime.fromisoformat(grant['valid_until']))):
+        raise PermissionError('invalid approval window or account')
     if tx.connection.execute('''
         SELECT 1 FROM prevention.record WHERE (kind, subject) IN (('stop', %s), ('cancel', %s))
     ''', (task_id, operation_key)).fetchone():
         raise PermissionError('stopped or cancelled')
+    ordinal = 1
+    if latest:
+        prior, _, _, _, _, resolved = latest
+        if resolved is None or approved <= resolved:
+            raise PermissionError('possible prior send or stale approval')
+        ordinal = prior + 1
     if not tx.connection.execute('''
-        SELECT 1 FROM operation_gate WHERE task_id = %s AND operation_key = %s
-    ''', (task_id, operation_key)).fetchone():
-        raise PermissionError('unbound operation')
-    if not tx.connection.execute('''
-        INSERT INTO prevention.record (account_id, kind, subject, attempt_id, recorded_at)
-        VALUES ('', 'send', %s, %s, %s) ON CONFLICT DO NOTHING
-    ''', (operation_key, attempt_id, now())).rowcount:
-        raise PermissionError('possible prior send')
+        INSERT INTO prevention.record (account_id, kind, subject, attempt_id, recorded_at,
+                                       ordinal, binding_id, step_id, approval_id)
+        VALUES ('', 'send', %s, %s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING
+    ''', (operation_key, attempt_id, instant, ordinal, binding, approval['step_id'], approval['approval_id'])).rowcount:
+        raise PermissionError('attempt or approval already consumed')
