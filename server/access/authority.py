@@ -1,13 +1,13 @@
 """Registered policies. Resource permissions come from the trusted source adapter, never HTTP claims."""
 import json
-from datetime import timedelta
+from io import BufferedReader
 
 from cryptography.fernet import InvalidToken
 
 from server.access import grants, sessions
 from server.access.directory import require_recipient
 from server.access.google import digest
-from server.access.transport import AccountTransport
+from server.access.transport import AccountTransport, ReplyStream
 from server.gates import Ref, require
 from server.state import now
 
@@ -146,19 +146,22 @@ def account_request(registry, credentials, *, account_id, agent_id, grant_id, pe
                 request = transport.encode(registry.google.vault.decrypt(sealed).decode(), use['source_ref'], fields)
                 if type(request) is not bytes or not 0 < len(request) <= 65536:
                     raise PermissionError
+                # The withdrawal lock freezes membership, not time. Encoding may
+                # have outlived the session, the collection grant or AWS consent.
                 transport.verify(endpoint)
+                _account_use(registry, tx, device, grant_id, credentials=credentials, **use)
                 attempted = True
                 if transport.connection.send(request) != len(request):
                     return None
                 del request
-                deadline = now() + timedelta(seconds=transport.response_timeout)
+                stream = ReplyStream(transport.connection, transport.response_timeout)
                 tx.connection.execute('''
                     UPDATE access_history SET outcome = 'pending', reply_deadline = %s WHERE request_id = %s
-                ''', (deadline, key))
-            transport.connection.settimeout(transport.response_timeout)
-            outcome, result = transport.receive()
-            if now() >= deadline:
-                outcome, result = 'unknown', None
+                ''', (stream.deadline, key))
+            with BufferedReader(stream) as reader:
+                stream.remaining()
+                outcome, result = transport.receive(reader)
+                stream.remaining()
     except (OSError, InvalidToken):
         if not attempted:
             with database.transaction(scope) as blocked:

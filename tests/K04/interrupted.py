@@ -25,8 +25,8 @@ def _worker(endpoint, key, values, prepared, read, size):
             stream.setsockopt(SOL_SOCKET, SO_SNDBUF, 1024)
             stream.setblocking(False)
 
-            def receive():
-                stream.recv(1)
+            def receive(reader):
+                reader.read(1)
                 raise AssertionError('response should not arrive')
 
             def encode(credential, source, fields):

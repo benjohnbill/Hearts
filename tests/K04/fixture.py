@@ -77,6 +77,8 @@ class Provider:
         self.arrivals = []
         self.outcome = 'succeeded'
         self.before_start = self.at_start = self.after_arrival = None
+        self.response_timeout = 10
+        self.reply = None
 
     def code(self, url, subject, **claims):
         args = parse_qs(urlsplit(url).query)
@@ -124,6 +126,9 @@ class Provider:
                 provider.arrivals.append((subject, payload['source'], tuple(payload['fields'])))
                 if provider.after_arrival:
                     provider.after_arrival()
+                if provider.reply:
+                    provider.reply(self.connection)
+                    return
                 if provider.outcome == 'pending':
                     return  # Lost response.
                 self.send_response_only(200 if provider.outcome == 'succeeded' else 503)
@@ -147,8 +152,8 @@ class Provider:
                     return (f'POST /{operation} HTTP/1.0\r\nAuthorization: Bearer {credential}\r\n'
                             f'Content-Length: {len(body)}\r\n\r\n').encode() + body
 
-                def receive():
-                    with HTTPResponse(stream) as response:
+                def receive(reader):
+                    with HTTPResponse(SimpleNamespace(makefile=lambda mode: reader)) as response:
                         response.begin()
                         if response.status == 200:
                             return 'succeeded', json.loads(response.read())
@@ -157,7 +162,7 @@ class Provider:
                 future = receiver.submit(observe)
                 if self.before_start:
                     self.before_start()
-                yield AccountTransport(stream, encode, receive)
+                yield AccountTransport(stream, encode, receive, self.response_timeout)
             future.result(5)
 
 
