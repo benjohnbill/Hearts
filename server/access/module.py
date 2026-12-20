@@ -273,8 +273,11 @@ def register(registry):
         for account, agent in routes:
             with sessions.scoped(database, values, account, agent) as (tx, _):
                 for key, timestamp, operation, fields, outcome in tx.connection.execute('''
-                    SELECT request_id, requested_at, operation, fields, outcome FROM access_history
-                '''):
+                    SELECT request_id, requested_at, operation, fields,
+                           CASE WHEN outcome = 'pending' AND reply_deadline <= %s THEN 'unknown'
+                                ELSE outcome END
+                    FROM access_history
+                ''', (now(),)):
                     records.append(dict(request_id=key, requested_at=timestamp, account_id=account, agent_id=agent,
                                         operation=operation, fields=fields, outcome=outcome))
         return sorted(records, key=lambda row: row['request_id'])

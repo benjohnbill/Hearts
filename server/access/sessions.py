@@ -90,13 +90,19 @@ def recheck(tx, device, credentials, *refs, withdrawing_session=False):
     return generations
 
 
-@contextmanager
-def scoped(database, credentials, account_id, agent_id, *, withdrawing_session=False):
+def identify(database, credentials, account_id, agent_id):
+    """Resolve only the row scope. Even a withdrawn credential may identify its own intent."""
     if not credentials or not credentials[0] or account_id == '':
         raise PermissionError
     with session_lookup(database, digest(credentials[0])) as connection:
         owner, device, _ = _credential(connection)
-    with database.transaction(Scope(owner, owner, account_id, agent_id)) as tx:
+    return Scope(owner, owner, account_id, agent_id), device
+
+
+@contextmanager
+def scoped(database, credentials, account_id, agent_id, *, withdrawing_session=False):
+    scope, device = identify(database, credentials, account_id, agent_id)
+    with database.transaction(scope) as tx:
         recheck(tx, device, credentials, withdrawing_session=withdrawing_session)
         yield tx, device
 

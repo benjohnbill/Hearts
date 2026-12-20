@@ -6,10 +6,12 @@ import threading
 import time
 from contextlib import closing, contextmanager
 from datetime import UTC
-from http.client import HTTPConnection
+from http.client import HTTPConnection, HTTPResponse
+from http.server import BaseHTTPRequestHandler
+from concurrent.futures import ThreadPoolExecutor
 from http.cookies import SimpleCookie
 from pathlib import Path
-from functools import cache
+from functools import cache, partial
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlsplit
 
@@ -74,6 +76,7 @@ class Provider:
         self.issued = {}
         self.arrivals = []
         self.outcome = 'succeeded'
+        self.before_start = self.at_start = self.after_arrival = None
 
     def code(self, url, subject, **claims):
         args = parse_qs(urlsplit(url).query)
@@ -108,10 +111,54 @@ class Provider:
         return SimpleNamespace(status=200, data=json.dumps(response).encode())
 
 
-    def read(self, credential, source, fields):
-        subject = self.issued[credential]
-        self.arrivals.append((subject, source, fields))
-        return self.outcome, {'marker': subject} if self.outcome == 'succeeded' else None
+    @contextmanager
+    def transport(self, *, operation, account_id, agent_id):
+        from server.access.transport import AccountTransport
+        provider = self
+
+        class Receiver(BaseHTTPRequestHandler):
+            def do_POST(self):
+                assert self.path == '/' + operation
+                subject = provider.issued[self.headers['Authorization'].removeprefix('Bearer ')]
+                payload = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+                provider.arrivals.append((subject, payload['source'], tuple(payload['fields'])))
+                if provider.after_arrival:
+                    provider.after_arrival()
+                if provider.outcome == 'pending':
+                    return  # Lost response.
+                self.send_response_only(200 if provider.outcome == 'succeeded' else 503)
+                self.end_headers()
+                self.wfile.write(json.dumps({'marker': subject}).encode())
+
+        with ThreadPoolExecutor(1) as receiver:
+            with socket.create_connection(self.listener.getsockname(), timeout=5) as stream:
+                stream.setblocking(False)
+
+                def observe():
+                    peer, address = self.listener.accept()
+                    with peer:
+                        peer.settimeout(5)
+                        Receiver(peer, address, None)
+
+                def encode(credential, source, fields):
+                    if self.at_start:
+                        self.at_start()
+                    body = json.dumps(dict(source=source, fields=fields)).encode()
+                    return (f'POST /{operation} HTTP/1.0\r\nAuthorization: Bearer {credential}\r\n'
+                            f'Content-Length: {len(body)}\r\n\r\n').encode() + body
+
+                def receive():
+                    with HTTPResponse(stream) as response:
+                        response.begin()
+                        if response.status == 200:
+                            return 'succeeded', json.loads(response.read())
+                        return 'failed', None
+
+                future = receiver.submit(observe)
+                if self.before_start:
+                    self.before_start()
+                yield AccountTransport(stream, encode, receive)
+            future.result(5)
 
 
 class Client:
@@ -211,7 +258,13 @@ def fixture(dsn=''):
     registry.google.redirect = REDIRECT
     registry.google.client_credential = secrets.token_urlsafe()
     registry.google.request = provider
-    with socket.socket() as sock:
+    with socket.socket() as sock, socket.socket() as listener:
+        listener.bind(('127.0.0.1', 0))
+        listener.listen()
+        provider.listener = listener
+        connector = partial(provider.transport)
+        connector.endpoints = dict.fromkeys(('headers', 'calendar', 'body'), listener.getsockname())
+        registry.policies['account_transport'] = connector
         sock.bind(('127.0.0.1', 0))
         server = uvicorn.Server(uvicorn.Config(app, access_log=False, log_level='warning'))
         thread = threading.Thread(target=server.run, kwargs={'sockets': [sock]}, daemon=True)

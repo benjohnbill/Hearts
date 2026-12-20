@@ -83,8 +83,7 @@ def actual_request_history():
                           aws_grant_id=aws[grant['grant_id']],
                           source_ref='mail-2', recipient='career', resource_fields=allowed,
                           channel='oauth', destination='google', data_type='mail')
-            return registry.policies['account_request']((client.credential,), send=client.provider.read,
-                                                       **(params | overrides))
+            return registry.policies['account_request']((client.credential,), **(params | overrides))
 
         assert read(personal) == {'marker': 'personal'}
         assert read(work) == {'marker': 'work'}
@@ -95,7 +94,7 @@ def actual_request_history():
         history = client.call('/v1/access/history')
         assert [(h['operation'], h['outcome']) for h in history] == [
             ('headers', 'succeeded'), ('headers', 'succeeded'), ('body', 'succeeded'),
-            ('body', 'failed'), ('body', 'pending')]
+            ('body', 'failed'), ('body', 'unknown')]
         assert all(row['agent_id'] == 'career' and row['requested_at'] for row in history)
         with TestCase().assertRaises(PermissionError):
             read(personal, account_id=work['account_id'])

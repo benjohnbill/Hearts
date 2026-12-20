@@ -131,11 +131,14 @@ if __name__ == '__main__':
     import sys
     if len(sys.argv) > 1:
         from tests.K04.destinations import destination_permissions
+        from tests.K04.interrupted import interrupted_read
         from tests.K04.fixture import run
-        from tests.K04.withdrawal import late_response_and_disconnect, read_admission, withdrawal_order
+        from tests.K04.withdrawal import (late_response_and_disconnect, read_admission, read_start_order,
+                                          stale_read_history, withdrawal_order)
         run(public_id_is_not_a_credential, oidc_is_bound_to_issuer_browser_and_single_challenge,
             lost_device_and_rotation, progress_rechecks_every_credential_and_current_authority,
-            destination_permissions, withdrawal_order, late_response_and_disconnect, read_admission)
+            destination_permissions, withdrawal_order, late_response_and_disconnect, read_admission, read_start_order,
+            stale_read_history, interrupted_read)
     else:
         with cluster():
             compose('run', '--rm', '-T', 'worker', 'python', '-m', 'tests.K04.negative', 'inside')
