@@ -1,0 +1,383 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Hearts handoffs 1.1.0",
+  "$defs": {
+    "H01": {"$ref": "#/$defs/Observation", "not": {"required": ["desktop"]}},
+    "ObservedState": {
+      "allOf": [{"$ref": "../core/schema.json#/$defs/Source"}],
+      "type": "object",
+      "required": ["read_id", "observed_at", "values"],
+      "properties": {
+        "read_id": {"$ref": "../core/schema.json#/$defs/Id"},
+        "observed_at": {"$ref": "../core/schema.json#/$defs/Time"},
+        "values": {"type": "object", "minProperties": 1}
+      }
+    },
+    "Claim": {
+      "type": "object",
+      "required": ["speaker", "kind", "provenance", "values"],
+      "properties": {
+        "speaker": {"$ref": "../core/schema.json#/$defs/Id"},
+        "kind": {"$ref": "../core/schema.json#/$defs/Id"},
+        "provenance": {"$ref": "../core/schema.json#/$defs/Source"},
+        "values": {"type": "object", "minProperties": 1}
+      }
+    },
+    "EvidenceQuery": {
+      "title": "Evidence before Task delegation, Task context afterwards",
+      "allOf": [{"$ref": "../core/schema.json#/$defs/Envelope"}],
+      "type": "object",
+      "required": ["handoff", "target", "valid_at", "known_at", "required_read_ids"],
+      "properties": {
+        "handoff": {"const": "H02"},
+        "opportunity_id": {"$ref": "../core/schema.json#/$defs/Id"},
+        "task_id": {"$ref": "../core/schema.json#/$defs/Id"},
+        "target": {"$ref": "../core/schema.json#/$defs/Source"},
+        "valid_at": {"$ref": "../core/schema.json#/$defs/Time"},
+        "known_at": {"$ref": "../core/schema.json#/$defs/Time"},
+        "required_read_ids": {"$ref": "../core/schema.json#/$defs/Ids"}
+      },
+      "oneOf": [{"required": ["opportunity_id"]}, {"required": ["task_id"]}]
+    },
+    "H02": {
+      "$ref": "#/$defs/EvidenceQuery",
+      "type": "object",
+      "required": ["direction"],
+      "properties": {"direction": {"const": "request"}}
+    },
+    "H02Reply": {
+      "$ref": "#/$defs/EvidenceQuery",
+      "type": "object",
+      "required": [
+        "direction",
+        "applied_read_ids",
+        "claims",
+        "observed_states",
+        "evidence_ids",
+        "conflicts",
+        "unknowns",
+        "valid_until"
+      ],
+      "properties": {
+        "direction": {"const": "reply"},
+        "applied_read_ids": {"$ref": "../core/schema.json#/$defs/Ids"},
+        "claims": {"type": "array", "items": {"$ref": "#/$defs/Claim"}},
+        "observed_states": {"type": "array", "items": {"$ref": "#/$defs/ObservedState"}},
+        "evidence_ids": {"$ref": "../core/schema.json#/$defs/Ids"},
+        "conflicts": {"$ref": "../core/schema.json#/$defs/Ids"},
+        "unknowns": {"$ref": "../core/schema.json#/$defs/Ids"},
+        "valid_until": {"$ref": "../core/schema.json#/$defs/Time"}
+      }
+    },
+    "PlanStep": {
+      "$ref": "../core/schema.json#/$defs/Operation",
+      "type": "object",
+      "required": [
+        "step_id",
+        "depends_on",
+        "action",
+        "target",
+        "arguments",
+        "preconditions",
+        "destinations",
+        "cost",
+        "side_effects",
+        "expected_result"
+      ],
+      "properties": {
+        "step_id": {"$ref": "../core/schema.json#/$defs/Id"},
+        "depends_on": {"$ref": "../core/schema.json#/$defs/Ids"},
+        "action": {"$ref": "../core/schema.json#/$defs/Id"},
+        "target": {"$ref": "../core/schema.json#/$defs/Source"},
+        "arguments": {"type": "object"},
+        "preconditions": {"$ref": "../core/schema.json#/$defs/Ids"},
+        "destinations": {"$ref": "../core/schema.json#/$defs/Ids"},
+        "cost": {"$ref": "../core/schema.json#/$defs/Change/properties/cost"},
+        "side_effects": {"$ref": "../core/schema.json#/$defs/Ids"},
+        "expected_result": {"$ref": "../core/schema.json#/$defs/Id"}
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "action": {"const": "calendar.read"},
+            "arguments": {
+              "type": "object",
+              "required": ["fields"],
+              "properties": {"fields": {"$ref": "../core/schema.json#/$defs/Ids", "minItems": 1}},
+              "additionalProperties": false
+            }
+          }
+        },
+        {
+          "properties": {
+            "action": {"const": "calendar.change"},
+            "arguments": {
+              "type": "object",
+              "required": ["start", "end"],
+              "properties": {
+                "start": {"$ref": "../core/schema.json#/$defs/Time"},
+                "end": {"$ref": "../core/schema.json#/$defs/Time"}
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ],
+      "description": "Use only recognized Action signatures. A new signature needs an agreed contract extension. No plan authorizes an Action."
+    },
+    "H05": {
+      "title": "Plan",
+      "allOf": [{"$ref": "../core/schema.json#/$defs/Envelope"}],
+      "type": "object",
+      "required": ["handoff", "task_id", "goal", "limits", "steps"],
+      "properties": {
+        "handoff": {"const": "H05"},
+        "task_id": {"$ref": "../core/schema.json#/$defs/Id"},
+        "goal": {"$ref": "../core/schema.json#/$defs/Id"},
+        "limits": {"$ref": "../core/schema.json#/$defs/Ids"},
+        "steps": {"type": "array", "items": {"$ref": "#/$defs/PlanStep"}, "minItems": 1}
+      },
+      "description": "Producers and receivers must reject cycles, duplicate step IDs and dangling dependencies. Wait for unmet preconditions without blocking independent permitted steps."
+    },
+    "H08": {
+      "title": "Result",
+      "allOf": [
+        {"$ref": "../core/schema.json#/$defs/Envelope"},
+        {"$ref": "../core/schema.json#/$defs/Step"},
+        {
+          "if": {"properties": {"attempt_id": {"const": null}}},
+          "then": {"properties": {"request_outcome": {"const": "not_started"}}}
+        },
+        {
+          "if": {"properties": {"actor_evidence": {"const": null}}},
+          "then": {"properties": {"unknown_reasons": {"required": ["actor"]}}}
+        },
+        {
+          "if": {"properties": {"effect_count_evidence": {"const": null}}},
+          "then": {"properties": {"unknown_reasons": {"required": ["effect_count"]}}}
+        },
+        {
+          "if": {"properties": {"request_outcome": {"const": "unknown"}}},
+          "then": {"properties": {"unknown_reasons": {"required": ["request_outcome"]}}}
+        },
+        {
+          "if": {"properties": {"verdict": {"const": "unknown"}}},
+          "then": {"properties": {"unknown_reasons": {"required": ["verdict"]}}},
+          "else": {
+            "properties": {"verified_at": {"$ref": "../core/schema.json#/$defs/Time"}},
+            "anyOf": [{"required": ["observation"]}, {"required": ["receipt_ref"]}]
+          }
+        }
+      ],
+      "type": "object",
+      "required": [
+        "handoff",
+        "attempt_id",
+        "state_revision",
+        "expected_result",
+        "request_outcome",
+        "verified_at",
+        "verdict",
+        "actor_evidence",
+        "effect_count_evidence",
+        "remaining_steps",
+        "unknown_reasons"
+      ],
+      "properties": {
+        "handoff": {"const": "H08"},
+        "attempt_id": {
+          "oneOf": [{"$ref": "../core/schema.json#/$defs/Id"}, {"type": "null"}],
+          "description": "Null when no attempt has been allocated. Never fabricate an attempt."
+        },
+        "state_revision": {"$ref": "../core/schema.json#/$defs/Revision"},
+        "expected_result": {"$ref": "../core/schema.json#/$defs/Id"},
+        "request_outcome": {"enum": ["not_started", "applied", "not_applied", "unknown"]},
+        "observation": {"$ref": "#/$defs/ObservedState"},
+        "receipt_ref": {"$ref": "../core/schema.json#/$defs/Id"},
+        "verified_at": {"oneOf": [{"$ref": "../core/schema.json#/$defs/Time"}, {"type": "null"}]},
+        "verdict": {"enum": ["verified", "unmet", "unknown"]},
+        "actor_evidence": {
+          "oneOf": [
+            {
+              "type": "object",
+              "required": ["actor_id", "evidence_id"],
+              "properties": {
+                "actor_id": {"$ref": "../core/schema.json#/$defs/Id"},
+                "evidence_id": {"$ref": "../core/schema.json#/$defs/Id"}
+              }
+            },
+            {"type": "null"}
+          ]
+        },
+        "effect_count_evidence": {
+          "oneOf": [
+            {
+              "type": "object",
+              "required": ["count", "evidence_id"],
+              "properties": {
+                "count": {"type": "integer", "minimum": 0},
+                "evidence_id": {"$ref": "../core/schema.json#/$defs/Id"}
+              }
+            },
+            {"type": "null"}
+          ]
+        },
+        "remaining_steps": {"$ref": "../core/schema.json#/$defs/Ids"},
+        "unknown_reasons": {"type": "object", "additionalProperties": {"$ref": "../core/schema.json#/$defs/Id"}}
+      }
+    },
+    "H09": {
+      "title": "Authority change",
+      "allOf": [{"$ref": "../core/schema.json#/$defs/Envelope"}],
+      "type": "object",
+      "required": [
+        "handoff",
+        "initiator_id",
+        "grant_id",
+        "subject",
+        "destination",
+        "consent_version",
+        "effective_at",
+        "change",
+        "scope",
+        "invalidated_evidence_ids"
+      ],
+      "properties": {
+        "handoff": {"const": "H09"},
+        "initiator_id": {"$ref": "../core/schema.json#/$defs/Id"},
+        "grant_id": {"$ref": "../core/schema.json#/$defs/Id"},
+        "subject": {"$ref": "../core/schema.json#/$defs/Source"},
+        "destination": {"$ref": "../core/schema.json#/$defs/Id"},
+        "consent_version": {"$ref": "../core/schema.json#/$defs/Revision"},
+        "effective_at": {"$ref": "../core/schema.json#/$defs/Time"},
+        "change": {"enum": ["stop", "revoke", "delete", "restrict"]},
+        "scope": {"$ref": "../core/schema.json#/$defs/Ids", "minItems": 1},
+        "invalidated_evidence_ids": {"$ref": "../core/schema.json#/$defs/Ids"}
+      }
+    },
+    "Opaque": {"type": "string", "pattern": "^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$"},
+    "H10": {
+      "title": "Trace",
+      "allOf": [{"$ref": "../core/schema.json#/$defs/Envelope"}],
+      "type": "object",
+      "required": [
+        "handoff",
+        "trace_id",
+        "stage",
+        "attempt_id",
+        "software_version",
+        "started_at",
+        "ended_at",
+        "outcome_class",
+        "cost",
+        "unit",
+        "grant"
+      ],
+      "properties": {
+        "handoff": {"const": "H10"},
+        "trace_id": {"$ref": "#/$defs/Opaque"},
+        "stage": {
+          "enum": [
+            "observation",
+            "recheck",
+            "evidence",
+            "decision",
+            "response",
+            "delivery",
+            "exposure",
+            "execution",
+            "verification",
+            "authority"
+          ]
+        },
+        "attempt_id": {"$ref": "#/$defs/Opaque"},
+        "software_version": {"type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$"},
+        "started_at": {"$ref": "../core/schema.json#/$defs/Time"},
+        "ended_at": {"oneOf": [{"$ref": "../core/schema.json#/$defs/Time"}, {"type": "null"}]},
+        "outcome_class": {"enum": ["success", "failed", "blocked", "unknown"]},
+        "cost": {"oneOf": [{"type": "number", "minimum": 0}, {"type": "null"}]},
+        "unit": {"type": "string", "pattern": "^[A-Z]{3}$"},
+        "grant": {"$ref": "../core/schema.json#/$defs/Grant", "unevaluatedProperties": false}
+      },
+      "unevaluatedProperties": false,
+      "description": "Count a trace attempt once. Preserve missing observations as null. Never copy the routing envelope to aggregate records."
+    },
+    "DesktopObservation": {
+      "$ref": "#/$defs/Observation",
+      "type": "object",
+      "required": ["desktop", "fields_read", "coverage"],
+      "properties": {
+        "desktop": {
+          "type": "object",
+          "required": ["platform", "window_id", "input_id", "sensitive", "attachment_missing"],
+          "properties": {
+            "platform": {"enum": ["windows", "macos"]},
+            "window_id": {"$ref": "../core/schema.json#/$defs/Id"},
+            "input_id": {"$ref": "../core/schema.json#/$defs/Id"},
+            "sensitive": {"const": false},
+            "attachment_missing": {"type": "boolean"}
+          },
+          "additionalProperties": false
+        },
+        "fields_read": {"const": ["attachment_missing"]},
+        "coverage": {"const": "selected_window"}
+      },
+      "description": "Only while the selected window, account and input remain permitted. Never upload device-only observations."
+    },
+    "Wake": {
+      "type": "object",
+      "required": ["reference"],
+      "properties": {"reference": {"$ref": "#/$defs/Opaque"}},
+      "additionalProperties": false
+    },
+    "Delivery": {
+      "$ref": "../core/schema.json#/$defs/H03",
+      "type": "object",
+      "required": ["delivery_id", "wake", "decision"],
+      "properties": {
+        "delivery_id": {"$ref": "../core/schema.json#/$defs/Id"},
+        "wake": {"$ref": "#/$defs/Wake"},
+        "decision": {"const": "notify_now"}
+      },
+      "description": "Internal outbox record, not a push payload. Forward only wake and check the current decision and rights before display."
+    },
+    "Observation": {
+      "title": "Observation",
+      "allOf": [
+        {"$ref": "../core/schema.json#/$defs/Envelope"},
+        {"$ref": "../core/schema.json#/$defs/Source"},
+        {
+          "if": {"properties": {"kind": {"const": "signal"}}},
+          "then": {"properties": {"fields_read": {"maxItems": 0}}}
+        }
+      ],
+      "type": "object",
+      "required": [
+        "handoff",
+        "delivery_id",
+        "kind",
+        "occurred_at",
+        "received_at",
+        "read_id",
+        "consent_version",
+        "fields_read",
+        "coverage",
+        "gaps",
+        "correction_evidence"
+      ],
+      "properties": {
+        "handoff": {"const": "H01"},
+        "delivery_id": {"$ref": "../core/schema.json#/$defs/Id"},
+        "kind": {"enum": ["add", "update", "delete", "signal"]},
+        "occurred_at": {"$ref": "../core/schema.json#/$defs/Time"},
+        "received_at": {"$ref": "../core/schema.json#/$defs/Time"},
+        "read_id": {"$ref": "../core/schema.json#/$defs/Id"},
+        "consent_version": {"$ref": "../core/schema.json#/$defs/Revision"},
+        "fields_read": {"$ref": "../core/schema.json#/$defs/Ids"},
+        "coverage": {"$ref": "../core/schema.json#/$defs/Id"},
+        "gaps": {"$ref": "../core/schema.json#/$defs/Ids"},
+        "correction_evidence": {"$ref": "../core/schema.json#/$defs/Evidence"}
+      }
+    }
+  }
+}
