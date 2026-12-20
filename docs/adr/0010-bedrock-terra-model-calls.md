@@ -1,5 +1,7 @@
 # 서버의 모델 호출은 Amazon Bedrock의 GPT-6.1 Terra로 한다
 
+Superseded by [ADR 0011](0011-bedrock-ergo-model-calls.md): 서버 모델을 Amazon Ergo 1.0으로 변경했다.
+
 SPEC은 서버가 모델을 부를 때 프로젝트 OpenAI API와 OpenAI 구독 혜택 크레딧을 쓰라고 했다. 이 결정은 그 경로를 바꾼다. AWS 서버의 해석과 생성 호출(W02와 그 뒤 작업)은 Amazon Bedrock의 GPT-6.1 Terra를 쓴다. 사용자가 2026-12-20에 이렇게 정했다.
 
 ## 무엇을 쓰는가
