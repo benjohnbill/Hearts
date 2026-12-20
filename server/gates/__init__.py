@@ -143,13 +143,31 @@ def bind(tx: Transaction, task_id: str, operation_key: str):
     ''', (task_id, operation_key))
 
 
+def _lock_operation(tx, task_id, operation_key, refs):
+    require(tx, *refs)
+    _lock(tx, 'task', task_id)
+    _lock(tx, 'operation', operation_key)
+
+
+def _check_active(tx, task_id, operation_key):
+    # A veto blocks new work, not reconciliation of an earlier attempt.
+    if tx.connection.execute('''
+        SELECT 1 FROM prevention.record WHERE (kind, subject) IN (('stop', %s), ('cancel', %s))
+    ''', (task_id, operation_key)).fetchone():
+        raise PermissionError('stopped or cancelled')
+
+
+def require_active(tx: Transaction, task_id: str, operation_key: str, *refs: Ref) -> None:
+    """Guard local admission through commit without binding or dispatching an operation."""
+    _lock_operation(tx, task_id, operation_key, refs)
+    _check_active(tx, task_id, operation_key)
+
+
 def _operation(tx, record, refs):
     if any(record[key] != getattr(tx.scope, key) for key in ('owner_id', 'requester_id', 'agent_id')):
         raise PermissionError('wrong operation scope')
     task_id, operation_key = record['task_id'], record['operation_key']
-    require(tx, Ref('session', record['device_session']), *refs)
-    _lock(tx, 'task', task_id)
-    _lock(tx, 'operation', operation_key)
+    _lock_operation(tx, task_id, operation_key, (Ref('session', record['device_session']), *refs))
     binding = tx.connection.execute('''
         SELECT binding_id FROM operation_gate WHERE task_id = %s AND operation_key = %s
     ''', (task_id, operation_key)).fetchone()
@@ -206,10 +224,7 @@ def dispatch(tx: Transaction, approval: dict, attempt_id: str, *refs: Ref):
             or instant >= min(approved + timedelta(minutes=10), datetime.fromisoformat(approval['expires_at']),
                               datetime.fromisoformat(grant['valid_until']))):
         raise PermissionError('invalid approval window or account')
-    if tx.connection.execute('''
-        SELECT 1 FROM prevention.record WHERE (kind, subject) IN (('stop', %s), ('cancel', %s))
-    ''', (task_id, operation_key)).fetchone():
-        raise PermissionError('stopped or cancelled')
+    _check_active(tx, task_id, operation_key)
     ordinal = 1
     if latest:
         prior, _, _, _, _, resolved = latest
