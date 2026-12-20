@@ -83,4 +83,22 @@ with replay(witnessed=True) as run:
     assert run.control('observe')['counts'] == [1, 1, 1]
     print('Conditional update affects only one occurrence, preserving original identity and sibling')
 
+    sibling_write = dict(delivery, target=other['source_ref'], attempt_id='send-2',
+                         operation_key='move-43', expected_revision=other['source_revision'],
+                         value={'start': '2027-01-19T16:00:00+09:00', 'end': '2027-01-19T17:00:00+09:00'})
+    assert request(run.url, '/changes', sibling_write) == {'revision': 2}
+    assert request(run.url, sibling)['values'] == sibling_write['value']
+    assert request(run.url, '/calendar')['source_revision'] == 9
+    assert request(run.url, '/proof?attempt_id=send-2') == {}
+    findings = ['outcome', 'actor', 'effect_count']
+    run.control('reveal', attempt_id='send-2', findings=findings)
+    assert request(run.url, '/proof?attempt_id=send-2') == {
+        'outcome': 'applied', 'actor': 'career', 'effect_count': 1}
+    assert request(run.url, '/proof?attempt_id=send-1') == {}
+    run.control('reveal', attempt_id='send-1', findings=findings)
+    assert request(run.url, '/proof?attempt_id=send-1')['effect_count'] == 2
+    run.control('gap')
+    assert 'effect_count' not in request(run.url, '/proof?attempt_id=send-2')
+    print('Selective proof counts one sibling change, not the two changes to the first occurrence')
+
 verify(delivery)

@@ -171,14 +171,20 @@ class Sources:
             return {}
         findings = {}
         matching = [row for row in self.sink.attempts if row.attempt_id == attempt]
-        if any(row.account_id != ACCOUNT or row.target != TARGET for row in matching):
+        identities = {(row.account_id, row.target) for row in matching}
+        if len(identities) != 1:
+            return {}
+        account, target = identities.pop()
+        if account != ACCOUNT or target not in self.recurrence:
             return {}
         if len(matching) == 1:
             findings['outcome'] = self.outcomes[attempt]
             if findings['outcome'] == 'applied':
                 findings['actor'] = next(e['actor'] for e in self.effects if e['attempt_id'] == attempt)
         if self.sink.counts() is not None:
-            findings['effect_count'] = sum(e['target'] == TARGET for e in self.effects) + len(self.user_edits)
+            findings['effect_count'] = sum(
+                row['account_id'] == account and row['target'] == target
+                for history in (self.effects, self.user_edits) for row in history)
         return {k: v for k, v in findings.items() if k in self.disclose.get(attempt, ())}
 
     def delay(self, path):

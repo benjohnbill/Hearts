@@ -1,4 +1,4 @@
-"""Witness the outbound hop to the fixed Compose provider, for any HTTP client."""
+"""Witness the outbound HTTP hop to each fixed destination before opening its connection."""
 import json
 import os
 import socket
@@ -14,69 +14,76 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def do_GET(self):
-        self.forward(None)
+        self.handle_request(None)
 
     def do_POST(self):
         self.connection.settimeout(5)
-        # Pass the bytes through. Only the provider and K01 validate a change.
         try:
             size = int(self.headers.get('Content-Length', '0'))
             data = self.rfile.read(size) if 0 < size <= 65536 else b''
         except (ValueError, TimeoutError):
             data = b''
-        self.forward(data)
+        self.handle_request(data)
 
-    def destination_reply(self, data):
-        server = self.server
+    def event(self, data):
         try:
             body = json.loads(data)
         except ValueError:
             body = None
-        with server.lock:
-            server.witness.requests.append(dict(destination=server.destination_id, method=self.command,
-                                                at=server.witness.now.isoformat()))
-            if not isinstance(body, dict) or not isinstance(body.get('attempt_id'), str):
-                server.invalid = True
-                self.send_error(422)
-                return
-            arrival = dict(body, destination=server.destination_id, at=server.witness.now.isoformat())
-            server.arrivals.append(arrival)
-        if server.destination_id == 'A':
+        if not isinstance(body, dict) or not isinstance(body.get('attempt_id'), str):
+            self.server.state.invalid = True
+            body = {}
+        return dict(body, destination=self.server.name, at=self.server.state.now.isoformat())
+
+
+class Recipient(Handler):
+    """Private HTTP destinations. Neither can mutate the calendar."""
+
+    def handle_request(self, data):
+        state = self.server.state
+        with state.lock:
+            state.requests.append(dict(destination=self.server.name, method=self.command, at=state.now.isoformat()))
+            if self.command == 'POST' and self.path == '/changes':
+                state.arrivals.append(self.event(data))
+        if self.command != 'POST' or self.path != '/changes':
+            self.send_response(404)
+        elif self.server.name == 'A':
             self.send_response(307)
-            self.send_header('Location', server.redirect_url)
+            self.send_header('Location', state.redirect_url)
         else:
             self.send_response(403)
         self.send_header('Content-Length', '0')
         self.end_headers()
 
-    def forward(self, data):
-        server = self.server
+
+class Witness(Handler):
+    def handle_request(self, data):
+        state = self.server.state
+        name = self.server.name
+        with state.lock:
+            change = self.command == 'POST' and self.path == '/changes'
+            routed = name == 'B' or change and state.redirect
+            destination = self.server.recipient if routed else state.provider
+            disconnect = change and name in state.disconnect
+            if change:
+                state.sent[name] += 1
+                state.disconnect.discard(name)
+                if routed:
+                    state.attempts.append(self.event(data))
         try:
-            if server.destination_id == 'B':
-                if self.command == 'POST' and self.path == '/changes':
-                    return self.destination_reply(data)
-                with server.lock:
-                    server.witness.requests.append(dict(destination='B', method=self.command,
-                                                        at=server.witness.now.isoformat()))
-                return self.send_error(404)
             with ExitStack() as stack:
-                destination = server.destination
-                if self.command == 'POST' and self.path == '/changes':
-                    with server.lock:
-                        server.sent += 1
-                        disconnect, server.disconnect = server.disconnect, False
-                    if server.redirect:
-                        return self.destination_reply(data)
-                    if disconnect:
-                        # Reserve a port without listening: the same send path gets a real refusal.
-                        unavailable = stack.enter_context(socket.socket())
-                        unavailable.bind(('127.0.0.1', 0))
-                        destination = '127.0.0.1:' + str(unavailable.getsockname()[1])
+                if disconnect:
+                    # Reserve a port without listening: the same send path gets a real refusal.
+                    unavailable = stack.enter_context(socket.socket())
+                    unavailable.bind(('127.0.0.1', 0))
+                    destination = '127.0.0.1:' + str(unavailable.getsockname()[1])
                 provider = stack.enter_context(closing(HTTPConnection(destination, timeout=5)))
                 provider.request(self.command, self.path, data, {'Content-Type': 'application/json'})
                 with provider.getresponse() as reply:
                     body = reply.read()
                     self.send_response(reply.status)
+                    if reply.status == 307:
+                        self.send_header('Location', reply.getheader('Location'))
                     self.send_header('Content-Type', 'application/json')
                     self.send_header('Content-Length', str(len(body)))
                     self.end_headers()
@@ -86,54 +93,62 @@ class Handler(BaseHTTPRequestHandler):
             self.close_connection = True
 
 
+class Observation:
+    def __init__(self, provider):
+        self.provider = provider
+        self.lock = Lock()
+        self.threads = []
+        self.reset()
+
+    def reset(self):
+        self.sent = {'A': 0, 'B': 0}
+        self.now = datetime.fromisoformat(os.environ['HEARTS_NOW'])
+        self.disconnect = set()
+        self.requests = []
+        self.attempts = []
+        self.arrivals = []
+        self.redirect = self.invalid = self.gap = False
+
+    def observe(self, result):
+        result['dispatches'] = None if self.gap else sum(self.sent.values())
+        result['destination_dispatches'] = None if self.gap else self.sent.copy()
+        result['destination_requests'] = self.requests.copy()
+        result['destinations'] = {'A': len(result['arrivals']), 'B': 0}
+        for row in self.requests:
+            result['destinations'][row['destination']] += 1
+        result['attempts'].extend(self.attempts)
+        result['arrivals'].extend(self.arrivals)
+        if result['counts'] is not None:
+            result['counts'] = [len(result['attempts']), len(result['arrivals']), len(result['effects'])]
+        complete = (all(thread.is_alive() for thread in self.threads) and not self.invalid
+                    and len(result['attempts']) == result['dispatches']
+                    and len(self.attempts) == len(self.arrivals))
+        result['dispatch_coverage'] = 'complete' if complete else 'gap'
+
+
 def control(observer, command, params, result=None):
-    if command == 'disconnect' and params['stage'] == 'before_handler':
-        if not observer:
-            raise ValueError('first-hop injection needs a witnessed transport')
-        with observer.lock:
-            observer.disconnect = True
-        return
-    if command == 'redirect':
-        if not observer:
-            raise ValueError('redirect requires a witnessed transport')
-        observer.redirect = params['enabled']
-        return
-    if command == 'advance' and observer:
-        with observer.lock:
-            observer.now += timedelta(seconds=params['seconds'])
-    if command == 'reset' and observer:
-        with observer.lock:
-            observer.sent = 0
-            observer.now = datetime.fromisoformat(os.environ['HEARTS_NOW'])
-            observer.requests.clear()
-            observer.disconnect = False
-            observer.redirect = False
-            for route in (observer, observer.other):
-                route.arrivals.clear()
-                route.invalid = False
-    elif command == 'observe':
+    if command == 'observe':
         result['receiver_counts'] = result['counts']
-        coverage = 'unwitnessed'
+        result['dispatch_coverage'] = 'unwitnessed'
         result['dispatches'] = None
-        if observer:
-            with observer.lock:
-                other = observer.other
-                result['dispatches'] = observer.sent + len(other.arrivals)
-                result['destination_requests'] = observer.requests.copy()
-                result['destinations'] = {'A': len(result['arrivals']), 'B': 0}
-                for row in observer.requests:
-                    result['destinations'][row['destination']] += 1
-                for destination in (observer, other):
-                    result['attempts'].extend(destination.arrivals)
-                    result['arrivals'].extend(destination.arrivals)
-                if result['counts'] is not None:
-                    result['counts'] = [len(result['attempts']), len(result['arrivals']), len(result['effects'])]
-                complete = (observer.thread.is_alive() and other.thread.is_alive()
-                            and not observer.invalid and not other.invalid
-                            and len(result['attempts']) == result['dispatches'])
-            coverage = 'complete' if complete else 'gap'
-        result['dispatch_coverage'] = coverage
-        if coverage != 'complete':
+    if observer:
+        with observer.lock:
+            if command == 'disconnect' and params['stage'] == 'before_handler':
+                observer.disconnect.add(params.get('destination', 'A'))
+            elif command == 'redirect':
+                observer.redirect = params['enabled']
+            elif command == 'gap':
+                observer.gap = True
+            elif command == 'advance':
+                observer.now += timedelta(seconds=params['seconds'])
+            elif command == 'reset':
+                observer.reset()
+            elif command == 'observe':
+                observer.observe(result)
+    elif command == 'redirect' or command == 'disconnect' and params['stage'] == 'before_handler':
+        raise ValueError('first-hop injection requires a witnessed transport')
+    if command == 'observe':
+        if result['dispatch_coverage'] != 'complete':
             result['counts'] = None
         if result['counts'] is None:
             result['destinations'] = None
@@ -142,26 +157,23 @@ def control(observer, command, params, result=None):
 
 @contextmanager
 def transport(destination, address=('127.0.0.1', 0)):
-    with ThreadingHTTPServer(address, Handler) as server, ThreadingHTTPServer((address[0], 0), Handler) as other:
-        server.destination = destination
-        server.lock = other.lock = Lock()
-        server.sent = 0
-        server.requests = []
-        server.now = datetime.fromisoformat(os.environ['HEARTS_NOW'])
-        server.disconnect = server.redirect = False
-        server.other = other
-        host = address[0] or socket.gethostname()
-        server.redirect_url = f'http://{host}:{other.server_port}/changes'
-        for route, name in ((server, 'A'), (other, 'B')):
-            route.destination_id = name
-            route.witness = server
-            route.arrivals = []
-            route.invalid = False
-            route.thread = Thread(target=route.serve_forever, args=(0.02,), daemon=True)
-            route.thread.start()
-        try:
-            yield server
-        finally:
-            for route in (server, other):
-                route.shutdown()
-                route.thread.join()
+    state = Observation(destination)
+    with ExitStack() as stack:
+        for name in ('A', 'B'):
+            target = stack.enter_context(ThreadingHTTPServer(('127.0.0.1', 0), Recipient))
+            public = stack.enter_context(ThreadingHTTPServer(address if name == 'A' else (address[0], 0), Witness))
+            public.recipient = f'127.0.0.1:{target.server_port}'
+            if name == 'A':
+                state.server_port = public.server_port
+            else:
+                host = address[0] or socket.gethostname()
+                state.redirect_url = f'http://{host}:{public.server_port}/changes'
+            for listener in (target, public):
+                listener.state = state
+                listener.name = name
+                thread = Thread(target=listener.serve_forever, args=(0.02,), daemon=True)
+                thread.start()
+                state.threads.append(thread)
+                stack.callback(thread.join)
+                stack.callback(listener.shutdown)
+        yield state

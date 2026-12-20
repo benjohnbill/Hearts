@@ -330,6 +330,7 @@ else:
     assert redirected.path == '/changes'
     evidence = run.control('observe')
     assert evidence['destinations'] == {'A': 1, 'B': 0}
+    assert evidence['destination_dispatches'] == {'A': 1, 'B': 0}
     assert evidence['counts'] == [1, 1, 0]
     assert request(run.url, '/calendar')['source_revision'] == 7
     # Explicit independent control, not an automatic resend.
@@ -340,6 +341,7 @@ else:
     second.close()
     evidence = run.control('observe')
     assert evidence['destinations'] == {'A': 1, 'B': 1}
+    assert evidence['destination_dispatches'] == {'A': 1, 'B': 1}
     assert evidence['counts'] == [2, 2, 0]
     assert [r['attempt_id'] for r in evidence['arrivals']] == ['send-1', 'probe-b']
     print('HTTP 307: independent destinations A=1 B=0; direct B control observed without effects')
@@ -355,9 +357,38 @@ else:
     assert received['counts'] == [2, 2, 0]
     print('Destination evidence includes non-write arrivals and controlled timestamps')
     run.control('gap')
-    assert run.control('observe')['destinations'] is None
+    lost = run.control('observe')
+    assert lost['destinations'] is None
+    assert lost['destination_dispatches'] is None and lost['dispatch_coverage'] == 'gap'
     run.control('reset')
     assert run.control('observe')['destinations'] == {'A': 0, 'B': 0}
+
+    run.control('scope', write=True)
+    run.control('redirect', enabled=True)
+    first = HTTPConnection(origin.netloc, timeout=3)
+    first.request('POST', '/changes', json.dumps(delivery))
+    with first.getresponse() as reply:
+        assert reply.status == 307
+        redirected = urlsplit(reply.getheader('Location'))
+    first.close()
+    run.control('disconnect', stage='before_handler', destination='B')
+    second = HTTPConnection(redirected.netloc, timeout=3)
+    second.request('POST', redirected.path, json.dumps(delivery))
+    try:
+        second.getresponse()
+    except RemoteDisconnected:
+        pass
+    else:
+        raise AssertionError('expected failed follow-up before B received it')
+    finally:
+        second.close()
+    missed = run.control('observe')
+    assert missed['destination_dispatches'] == {'A': 1, 'B': 1}
+    assert [row['destination'] for row in missed['attempts']] == ['A', 'B']
+    assert [row['destination'] for row in missed['arrivals']] == ['A']
+    assert missed['dispatches'] == 2 and missed['dispatch_coverage'] == 'gap'
+    assert missed['counts'] is None and missed['destinations'] is None
+    print('Independent B dispatch observed before refusal; no false zero or complete coverage')
 
 # No instrumentation or Python replay client. Receiver evidence is not proof
 # that *all* transmissions were visible.
