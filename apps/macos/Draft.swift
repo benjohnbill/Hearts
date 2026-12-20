@@ -16,14 +16,18 @@ struct Desktop: Encodable {
     let attachment_missing: Bool
 }
 
-@MainActor
+// The worker owns reads. Stop can arrive on the UI thread while AX is
+// blocked, so only the selection and result share a lock, never an AX call.
 final class DraftObserver {
     enum Destination { case deviceOnly, control }
     private let destination: Destination
     private let current: () -> DraftScope?
     private let read: (DraftScope) -> NSAttributedString?
-    private(set) var scope: DraftScope?
-    private(set) var attachmentMissing: Bool?
+    private let lock = NSLock()
+    private var active: DraftScope?
+    private var missing: Bool?
+    var scope: DraftScope? { lock.withLock { active } }
+    var attachmentMissing: Bool? { lock.withLock { missing } }
 
     init(destination: Destination = .deviceOnly, current: @escaping () -> DraftScope?,
          read: @escaping (DraftScope) -> NSAttributedString?) {
@@ -42,18 +46,24 @@ final class DraftObserver {
     }
 
     func start() {
-        scope = current()
+        let selected = current()
+        lock.withLock {
+            active = Task.isCancelled ? nil : selected
+            missing = nil
+        }
         refresh()
     }
 
     func stop() {
-        scope = nil
-        attachmentMissing = nil
+        lock.withLock {
+            active = nil
+            missing = nil
+        }
     }
 
     func refresh() {
-        guard let scope, current() == scope, let draft = read(scope),
-              self.scope == scope, current() == scope else {
+        guard let scope, current() == scope, !Task.isCancelled, self.scope == scope,
+              let draft = read(scope), self.scope == scope, current() == scope else {
             stop()
             return
         }
@@ -66,6 +76,9 @@ final class DraftObserver {
             }
         }
         // An unannotated replacement character is not proof of absence.
-        attachmentMissing = missing && draft.string.contains("\u{fffc}") ? nil : missing
+        let finding = missing && draft.string.contains("\u{fffc}") ? nil : missing
+        lock.withLock {
+            if active == scope && !Task.isCancelled { self.missing = finding }
+        }
     }
 }

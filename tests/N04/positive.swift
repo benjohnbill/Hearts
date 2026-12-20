@@ -27,10 +27,14 @@ struct Positive {
         let richText = DraftObserver(current: { selected }, read: { _ in attached })
         richText.start()
         precondition(richText.attachmentMissing == false)
-        let local = DraftObserver(current: { selected }, read: { _ in view.textStorage })
+        let local = DraftObserver(current: { selected }, read: { _ in NSAttributedString(string: "Deadline") })
         let panel = ObservationPanel(select: { ("Draft A", local) })
-        view.string = "Synthetic deadline notice"
         panel.startButton.performClick(nil)
+        let deadline = Date().addingTimeInterval(3)
+        while !panel.status.stringValue.contains("첨부 파일이 없어요") {
+            precondition(Date() < deadline)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        }
         precondition(local.attachmentMissing == true && local.desktop == nil)
         precondition(panel.status.stringValue.contains("첨부 파일이 없어요"))
         precondition(panel.status.stringValue.contains("Draft A") && panel.stopButton.isEnabled)

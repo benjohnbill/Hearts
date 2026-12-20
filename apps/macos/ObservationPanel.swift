@@ -7,7 +7,7 @@ final class ObservationPanel: NSPanel {
     let stopButton = NSButton(title: "관찰 중지", target: nil, action: nil)
     private let select: () -> (String, DraftObserver)?
     private var selection: (String, DraftObserver)?
-    private var timer: Timer?
+    private var worker: Task<Void, Never>?
 
     init(select: @escaping () -> (String, DraftObserver)?) {
         self.select = select
@@ -39,26 +39,41 @@ final class ObservationPanel: NSPanel {
     }
 
     @objc private func start() {
-        guard let chosen = select() else {
-            status.stringValue = "관찰하지 않아요. 손쉬운 사용 권한과 선택한 RTF 또는 RTFD 문서를 확인하세요."
-            return
-        }
-        selection = chosen
         startButton.isEnabled = false
         stopButton.isEnabled = true
-        status.stringValue = "관찰 중 · \(chosen.0)"
-        chosen.1.start()
-        render()
-        if selection != nil {
-            let tick = Timer(timeInterval: 0.5, target: self, selector: #selector(updateDraft), userInfo: nil, repeats: true)
-            RunLoop.main.add(tick, forMode: .common)
-            timer = tick
+        status.stringValue = "선택한 문서 확인 중"
+        worker = Task.detached(priority: .userInitiated) { [select, weak self] in
+            guard let chosen = select() else {
+                await self?.unavailable()
+                return
+            }
+            guard await self?.begin(chosen) == true else { return }
+            chosen.1.start()
+            while !Task.isCancelled {
+                await self?.render()
+                do { try await Task.sleep(nanoseconds: 500_000_000) }
+                catch { return }
+                chosen.1.refresh()
+            }
         }
     }
 
+    private func begin(_ chosen: (String, DraftObserver)) -> Bool {
+        guard !Task.isCancelled else { return false }
+        selection = chosen
+        status.stringValue = "관찰 중 · \(chosen.0)"
+        return true
+    }
+
+    private func unavailable() {
+        guard !Task.isCancelled else { return }
+        stop()
+        status.stringValue = "관찰하지 않아요. 손쉬운 사용 권한과 선택한 RTF 또는 RTFD 문서를 확인하세요."
+    }
+
     @objc func stop() {
-        timer?.invalidate()
-        timer = nil
+        worker?.cancel()
+        worker = nil
         selection?.1.stop()
         selection = nil
         status.stringValue = "관찰 중지됨"
@@ -66,12 +81,8 @@ final class ObservationPanel: NSPanel {
         startButton.isEnabled = true
     }
 
-    @objc private func updateDraft() {
-        selection?.1.refresh()
-        render()
-    }
-
     private func render() {
+        guard !Task.isCancelled else { return }
         guard let (name, observer) = selection, observer.scope != nil,
               let missing = observer.attachmentMissing else {
             stop()

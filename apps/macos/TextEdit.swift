@@ -4,7 +4,6 @@ import Carbon.HIToolbox
 
 // TextEdit has a local login session, not a switchable mail account. Never
 // enumerate running apps, windows or controls, or follow focus into a new one.
-@MainActor
 enum TextEdit {
     private static func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
         var result: CFTypeRef?
@@ -18,7 +17,7 @@ enum TextEdit {
     }
 
     private static func permitted() -> NSRunningApplication? {
-        guard AXIsProcessTrusted(), !IsSecureEventInputEnabled(),
+        guard !Task.isCancelled, AXIsProcessTrusted(), !IsSecureEventInputEnabled(),
               let login = CGSessionCopyCurrentDictionary() as? [String: Any],
               login[kCGSessionOnConsoleKey] as? Bool == true,
               login[kCGSessionUserIDKey] as? UInt32 == getuid(),
@@ -65,7 +64,8 @@ enum TextEdit {
             guard selected == scope,
                   let count = attribute(field, kAXNumberOfCharactersAttribute) as? Int, count >= 0 else { return nil }
             var range = CFRange(location: 0, length: count)
-            guard let parameter = AXValueCreate(.cfRange, &range), current() == selected else { return nil }
+            guard let parameter = AXValueCreate(.cfRange, &range), current() == selected,
+                  !Task.isCancelled else { return nil }
             var result: CFTypeRef?
             let key = kAXAttributedStringForRangeParameterizedAttribute as CFString
             guard AXUIElementCopyParameterizedAttributeValue(field, key, parameter, &result) == .success,
@@ -81,22 +81,32 @@ enum TextEdit {
 // cannot notify us about both boundaries, do not begin observation.
 private final class FocusWatch {
     private var observer: AXObserver?
-    private(set) var unchanged = true
+    private static let changed = Notification.Name("Hearts.textEditFocusChanged")
+    private let lock = NSLock()
+    private var switched = false
+    private var listener: NSObjectProtocol?
+    var unchanged: Bool { lock.withLock { !switched } }
 
     init?(_ pid: pid_t, _ process: AXUIElement) {
-        let status = AXObserverCreate(pid, { _, _, _, context in
-            guard let context else { return }
-            Unmanaged<FocusWatch>.fromOpaque(context).takeUnretainedValue().unchanged = false
+        let status = AXObserverCreate(pid, { source, _, _, _ in
+            NotificationCenter.default.post(name: FocusWatch.changed, object: source)
         }, &observer)
         guard status == .success, let observer else { return nil }
-        let context = Unmanaged.passUnretained(self).toOpaque()
+        // The main run loop can be delivering a change as the worker exits.
+        // Do not pass an unretained Swift object through the C callback.
+        listener = NotificationCenter.default.addObserver(forName: Self.changed, object: observer, queue: nil) {
+            [weak self] _ in
+            guard let self else { return }
+            self.lock.withLock { self.switched = true }
+        }
         for name in [kAXFocusedWindowChangedNotification, kAXFocusedUIElementChangedNotification] {
-            guard AXObserverAddNotification(observer, process, name as CFString, context) == .success else { return nil }
+            guard AXObserverAddNotification(observer, process, name as CFString, nil) == .success else { return nil }
         }
         CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .commonModes)
     }
 
     deinit {
+        if let listener { NotificationCenter.default.removeObserver(listener) }
         if let observer {
             CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .commonModes)
         }
