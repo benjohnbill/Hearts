@@ -33,7 +33,7 @@ class Races(TestCase):
                 return
         self.fail('competing transaction did not wait for the expected scope')
 
-    def test_dispatch_lock_order(self):
+    def wait_in_order(self, action):
         from concurrent.futures import ThreadPoolExecutor
         from queue import Queue
         from server.gates import cancel, require, stop
@@ -43,7 +43,7 @@ class Races(TestCase):
         def run():
             with self.db.transaction(self.next_scope) as tx:
                 started.put(tx.connection.info.backend_pid)
-                return self.send(tx)
+                return action(tx)
 
         # Hold three independent blockers. Each commit reveals the next scope the
         # worker is waiting for, without relying on scheduling or elapsed delays.
@@ -59,9 +59,20 @@ class Races(TestCase):
                         self.wait_for_block(account, pid, future)
                     self.wait_for_block(task, pid, future)
                 self.wait_for_block(operation, pid, future)
-            with self.assertRaises(PermissionError):
-                self.deliver(future.result())
+            return future
+
+    def test_dispatch_lock_order(self):
+        pending = self.wait_in_order(self.send)
+        with self.assertRaises(PermissionError):
+            self.deliver(pending.result())
         self.assertEqual(self.sink.counts(), (0, 0, 0))
+
+    def test_local_admission_lock_order(self):
+        from server.gates import require_active
+
+        pending = self.wait_in_order(lambda tx: require_active(tx, self.task, self.operation))
+        with self.assertRaises(PermissionError):
+            pending.result()
 
     def compete(self, first, second, *, second_scope=None):
         """Force genuine lock contention before the first transaction commits."""
@@ -93,6 +104,60 @@ class Races(TestCase):
         from tests.K01.checks import request
         self.assertEqual(request(self.sink.url, '/attempts', event)[0], 200)
         self.assertEqual(request(self.sink.url, '/changes', event)[0], 200)
+
+    def test_local_admission_neither_binds_nor_spends_the_first_dispatch(self):
+        from server.gates import bind, require_active
+
+        self.operation = 'unbound-' + self.operation
+        with self.db.transaction(self.scope) as tx:
+            require_active(tx, self.task, self.operation)
+        with self.assertRaises(PermissionError), self.db.transaction(self.scope) as tx:
+            self.send(tx)
+        self.assertEqual(self.sink.counts(), (0, 0, 0))
+
+        with self.db.transaction(self.scope) as tx:
+            bind(tx, self.task, self.operation)
+        with self.db.transaction(self.scope) as tx:
+            event = self.send(tx)
+        self.deliver(event)
+        self.assertEqual(self.sink.counts(), (1, 1, 1))
+
+    def test_local_admission_serializes_with_each_veto(self):
+        from server.gates import Ref, cancel, prevent, require_active, stop
+
+        for kind in ('stop', 'cancel', 'revoke'):
+            for first in ('veto', 'admit'):
+                with self.subTest(kind=kind, first=first):
+                    task = f'{self.task}-{kind}-{first}'
+                    operation = 'op-' + task
+                    grant = Ref('revoke', 'grant-' + task)
+
+                    def admit(tx):
+                        require_active(tx, task, operation, Ref('session', 'current'), grant)
+
+                    def veto(tx):
+                        if kind == 'stop':
+                            stop(tx, task)
+                        elif kind == 'cancel':
+                            cancel(tx, operation)
+                        else:
+                            prevent(tx, grant)
+
+                    if first == 'veto':
+                        _, pending = self.compete(veto, admit)
+                        with self.assertRaises(PermissionError):
+                            pending.result()
+                    else:
+                        _, pending = self.compete(admit, veto)
+                        pending.result()
+                    with self.assertRaises(PermissionError), self.db.transaction(self.scope) as tx:
+                        admit(tx)
+                    with self.db.transaction(self.scope._replace(owner_id='separate')) as tx:
+                        admit(tx)
+                    with self.db.transaction(self.scope) as tx:
+                        require_active(tx, task if kind != 'stop' else 'another-task',
+                                       operation if kind != 'cancel' else 'another-operation',
+                                       grant if kind != 'revoke' else Ref('revoke', 'another-grant'))
 
     def test_cancel_only_one_operation(self):
         from server.gates import cancel, dispatch
@@ -294,17 +359,20 @@ class Storage(TestCase):
             self.admin.execute('GRANT INSERT ON prevention.record TO hearts_app')
 
     def test_deny_without_current_store(self):
-        from server.gates import require, restore, session_lookup
+        from server.gates import require, require_active, restore, session_lookup
         from tests.K03.examples import SCOPE, STEP, schedule
 
         def closed():
             with self.assertRaises(PermissionError), self.db.transaction(SCOPE) as tx:
                 tx.history(*STEP)
+            with self.assertRaises(PermissionError), self.db.transaction(SCOPE) as tx:
+                require_active(tx, 'local', 'check')
             with self.assertRaises(PermissionError), session_lookup(self.db, 'digest'):
                 self.fail('pre-scope lookup released during outage')
 
         with self.db.transaction(SCOPE) as tx:
             require(tx)
+            require_active(tx, 'local', 'check')
             schedule(tx, 'available')
         with restore(self.admin):
             closed()
