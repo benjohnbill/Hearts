@@ -146,4 +146,68 @@ with Receiver(results.append) as api:
     send(api, 'H08', handoffs.encode('H08', extended), 200)
     assert results[0]['observation'] == result['observation']
 
+mail = accepted['mailRead']
+with Receiver() as api:
+    send(api, 'H01', handoffs.encode('H01', mail), 200)
+    assert api.accepted == ['H01']
+    raw = dict(mail, contract_version='1.1.0', required_extensions=[], fields_read=['body'],
+               values={'body': 'synthetic raw text'})
+    core.validate('Envelope', raw)
+    send(api, 'H01', handoffs.encode('H01', raw), 200)
+
+zone_only = dict(mail, fields_read=['headers'], values={'headers': {'author_zone': 'Asia/Seoul'}},
+                 grant=dict(mail['grant'], allowed_fields=['headers.author_zone']))
+header_only = dict(mail, fields_read=['headers'], values={'headers': mail['values']['headers']},
+                   grant=dict(mail['grant'], allowed_fields=['headers']))
+partial = []
+with Receiver(partial.append) as api:
+    for row in (zone_only, header_only):
+        send(api, 'H01', handoffs.encode('H01', row), 200)
+    assert partial[0]['values'] == {'headers': {'author_zone': 'Asia/Seoul'}}
+    assert 'body' not in partial[1]['values']
+
+calendar = accepted['calendarRead']
+recurring = dict(calendar, values=dict(calendar['values'], attendees=['guest-a'], attendees_complete=False,
+                 recurrence={'series_id': 'series-a', 'original_start': '2027-01-12T14:00:00+09:00'}))
+unknown = dict(calendar, fields_read=['start'], values={'start': calendar['values']['start']})
+conditions = []
+with Receiver(conditions.append) as api:
+    for event in (calendar, recurring, unknown):
+        send(api, 'H01', handoffs.encode('H01', event), 200)
+    first, second, third = [item['values'] for item in conditions]
+    assert first['attendees'] == [] and first['attendees_complete'] and first['recurrence'] is None
+    assert second['recurrence']['series_id'] == 'series-a' and not second['attendees_complete']
+    assert 'recurrence' not in third and 'attendees' not in third and 'time_zone' not in third
+
+# Exercise the same values after B applies two distinct reads. A correction
+# changes the Claim, not the Observed state or a guessed end time.
+source_reply = accepted['sourceReply']
+correction = dict(mail, source_ref='mail-3', source_revision=3, read_id='m2',
+                  values=dict(mail['values'], body={'start': '2027-01-12T17:00:00+09:00', 'corrects': 'mail-2'}))
+for message in (mail, correction):
+    delivered = []
+    with Receiver(delivered.append) as api:
+        for row in (message, calendar):
+            send(api, 'H01', handoffs.encode('H01', row), 200)
+        announcement, observed = delivered
+        provenance = {key: announcement[key] for key in ('owner_id', 'account_id', 'source_ref', 'source_revision')}
+        evidence = dict(source_reply, required_read_ids=[message['read_id'], calendar['read_id']],
+                        applied_read_ids=[announcement['read_id'], observed['read_id']],
+                        claims=[dict(source_reply['claims'][0], provenance=provenance, values=announcement['values'])],
+                        observed_states=[dict(source_reply['observed_states'][0], values=observed['values'])])
+        send(api, 'H02Reply', handoffs.encode('H02Reply', evidence), 200)
+        claim = delivered[-1]['claims'][0]['values']
+        assert claim['headers']['invite'] == observed['source_ref']
+        assert claim['headers']['author_zone'] == 'Asia/Seoul'
+        assert claim['body'] == message['values']['body'] and 'end' not in claim['body']
+        assert delivered[-1]['observed_states'][0]['values'] == calendar['values']
+
+# A narrow projection stays narrow when handed off as Evidence.
+partial_claim = dict(source_reply['claims'][0], values=zone_only['values'])
+zoned = dict(source_reply, grant=zone_only['grant'], claims=[partial_claim],
+             observed_states=[], applied_read_ids=['m1'], evidence_ids=['mail-reference'])
+with Receiver(partial.append) as api:
+    send(api, 'H02Reply', handoffs.encode('H02Reply', zoned), 200)
+    assert partial[-1]['claims'][0]['values'] == {'headers': {'author_zone': 'Asia/Seoul'}}
+
 print('Synthetic handoffs received:', responses_checked[200], 'routes:', len(routes))
