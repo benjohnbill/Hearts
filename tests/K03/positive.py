@@ -69,19 +69,32 @@ if __name__ == '__main__':
             assert run.returncode == exit_code
             assert 'H10 received' not in run.stdout
 
-        def publish(receipts):
-            run = compose('run', '--rm', '-T', 'publisher', 'python', '-m', 'server.bootstrap.publisher',
-                          '--once', stdout=subprocess.PIPE, text=True)
+        def publish(receipts, applied, *, drop=False):
+            flags = ['-e', 'DROP_RECEIPT=1'] if drop else []
+            run = compose('run', '--rm', '-T', *flags, 'publisher', 'python', '-m', 'server.bootstrap.publisher',
+                          '--once', check=False, stdout=subprocess.PIPE, text=True)
+            assert run.returncode == (74 if drop else 0)
             assert run.stdout.splitlines().count('H10 received') == receipts
+            assert run.stdout.splitlines().count('H10 applied') == applied
 
         read_status(1)
         run_worker(os.environ['HEARTS_NOW'], 73)
-        publish(2)  # The initial transition and claim survive loss before the worker's commit.
+        publish(1, 1, drop=True)
+        publish(2, 1)  # Redelivery reaches the restarted receiver; only the other attempt applies.
         read_status(2)
         recovery = datetime.fromisoformat(os.environ['HEARTS_NOW']) + timedelta(minutes=1)
         run_worker(recovery.isoformat(), 0)
         read_status(4)
-        publish(2)
-        publish(0)  # A restarted publisher has no acknowledged work to repeat.
+        publish(2, 2)
+        publish(0, 0)  # A restarted publisher has no acknowledged work to repeat.
+        compose('run', '--rm', '-T', 'migrate', 'python', '-c', '''
+import psycopg
+with psycopg.connect() as admin:
+    counts = admin.execute("""
+        SELECT count(*), count(cost), count(DISTINCT trace_id) FROM trace_receipt
+    """).fetchone()
+    assert counts == (4, 0, 4), counts
+print('5 H10 deliveries, 4 distinct durable applications, 0 fabricated costs')
+''')
         web_status()
     print('clean install, upgrade, trace receipt, worker loss and 4 ordered revisions passed')

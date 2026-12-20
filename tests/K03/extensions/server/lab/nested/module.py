@@ -3,7 +3,7 @@ import os
 from datetime import timedelta
 
 from server.bootstrap import Worker
-from server.state import TraceSink
+from server.state import Database, TraceSink
 from tests.K03.examples import SCOPE, STEP, advance, envelope
 from tests.K09.wire import Receiver, send
 
@@ -29,7 +29,13 @@ def register(registry):
     def report(record):
         assert record['stage'] == 'execution' and record['cost'] is None
         assert not {'task_id', 'checkpoint', 'operation_key', 'step_id'} & record.keys()
+        with Database().transaction(SCOPE) as tx:
+            applied = tx.receive_trace(record)
+        if applied:
+            print('H10 applied', flush=True)
         print('H10 received', flush=True)
+        if os.environ.get('DROP_RECEIPT'):
+            os._exit(74)  # After the durable insert, before the HTTP response.
 
     def receive(wire):
         with Receiver(consume=report) as peer:

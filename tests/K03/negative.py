@@ -161,7 +161,13 @@ def trace_outage():
     assert len(gaps - before) == 3
     recovered = Registry()
     received = []
-    with Receiver(consume=lambda record: received.append(record['trace_id'])) as peer:
+
+    def apply(record):
+        with Database().transaction(SCOPE) as tx:
+            assert tx.receive_trace(record)
+        received.append(record['trace_id'])
+
+    with Receiver(consume=apply) as peer:
         recovered.database.trace_sink = TraceSink(lambda: [SCOPE], lambda scope: envelope('aggregate'),
                                                   lambda wire: send(peer, 'H10', wire, 200))
         publish_once(recovered)

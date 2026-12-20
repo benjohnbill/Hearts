@@ -153,6 +153,19 @@ class Transaction:
             if saved != (step, handler):
                 raise ValueError('conflicting step revision')
 
+    def receive_trace(self, record):
+        """Apply a receiver-authorized H10 once. A duplicate still merits acknowledgement."""
+        handoffs.validate('H10', record)
+        self._check(record)
+        inserted = self.connection.execute('''
+            INSERT INTO trace_receipt (attempt_id, trace_id, stage, software_version,
+                                       started_at, ended_at, outcome_class, cost, unit)
+            VALUES (%(attempt_id)s, %(trace_id)s, %(stage)s, %(software_version)s,
+                    %(started_at)s, %(ended_at)s, %(outcome_class)s, %(cost)s, %(unit)s)
+            ON CONFLICT DO NOTHING
+        ''', record)
+        return inserted.rowcount == 1
+
     def traces(self, envelope, *, pending_only=False, limit=None):
         self._check(envelope)
         query = 'SELECT trace FROM step_state'
