@@ -14,7 +14,7 @@ CREDENTIAL = re.compile(
     rb'-----BEGIN [\w ]*PRIVATE KEY-----|(?:AKIA|ASIA)[A-Z0-9]{16}|'
     rb'\b(?:gh[pousr]_|github_pat_|sk-)[\w-]{12,}|Bearer\s+[\w.~-]{10,}|'
     rb'''(?:api[_-]?key|access[_-]?key(?:_id)?|token|secret|password)["']?\s*[:=]\s*'''
-    rb'''(?:["'][\w./+~-]{4,}["']|[\w./+~-]{10,}(?=\s|$))''',
+    rb'''(?:"(?:[^"\\\r\n]|\\.)+"|'(?:[^'\\\r\n]|\\.)+'|[\w./+~-]{10,}(?=\s|$))''',
     re.I,
 )
 
@@ -103,8 +103,6 @@ def audit():
 
 
 dirty = audit()
-if staged:
-    sys.exit(0)
 scripts = [Path('tests', case, name + '.py') for name in ('positive', 'negative')]
 if sys.argv[1] == 'case' and (case not in items or not all(script.is_file() for script in scripts)):
     sys.exit('missing case: both positive.py and negative.py are required')
@@ -118,7 +116,16 @@ with tempfile.TemporaryDirectory() as tmp:
         target = home / '.docker/cli-plugins/docker-compose'
         target.parent.mkdir(parents=True)
         target.symlink_to(plugin)
-    flags = os.environ['HEARTS_COMPOSE_FLAGS'].split()
+    if staged:
+        # Resolve extensions and their relative dependencies from the index only.
+        checkout = home / 'index'
+        git('checkout-index', '--all', f'--prefix={checkout}/')
+        flags = ['-f', 'compose.yaml']
+        for extension in sorted(checkout.glob('compose/*.yaml')):
+            flags.extend(['-f', str(extension.relative_to(checkout))])
+    else:
+        checkout = Path.cwd()
+        flags = os.environ['HEARTS_COMPOSE_FLAGS'].split()
     project = hashlib.sha256(os.fsencode(Path.cwd())).hexdigest()[:16]
     env = {
         **{key: os.environ[key] for key in ('JAVA_HOME', 'ANDROID_HOME', 'ANDROID_SDK_ROOT') if key in os.environ},
@@ -126,7 +133,7 @@ with tempfile.TemporaryDirectory() as tmp:
         'HEARTS_PORT': '0',
         'COMPOSE_PROJECT_NAME': 'hearts-' + project,
         'COMPOSE_DISABLE_ENV_FILE': '1',
-        'COMPOSE_FILE': os.pathsep.join(str(Path(name).absolute()) for name in flags[1::2]),
+        'COMPOSE_FILE': os.pathsep.join(str(checkout / name) for name in flags[1::2]),
         'PYTHONDONTWRITEBYTECODE': '1',
         'PATH': os.environ['PATH'],
         'HOME': tmp,
@@ -138,11 +145,13 @@ with tempfile.TemporaryDirectory() as tmp:
         'PYTHONPATH': str(Path.cwd()),
         'HEARTS_NOW': '2027-01-11T10:10:00+09:00',
     }
-    versions = tools(env)
-    config = subprocess.run(['docker', 'compose', *flags, 'config', '--quiet'], env=env, capture_output=True)
+    if not staged:
+        versions = tools(env)
+    config = subprocess.run(['docker', 'compose', *flags, 'config', '--quiet'],
+                            cwd=checkout, env=env, capture_output=True)
     if config.returncode:
         sys.exit('Compose configuration failed')
-    if sys.argv[1] == 'check':
+    if staged or sys.argv[1] == 'check':
         sys.exit(0)
     output = Path(tempfile.mkdtemp(prefix='hearts-'))
     revision = git('rev-parse', 'HEAD').decode().strip()
@@ -156,7 +165,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 log.truncate(0)
                 sys.exit('possible secret in case output')
         results[script.stem] = run.returncode
-        audit()
+        dirty |= audit()
     report = {
         'revision': revision,
         'dirty': dirty,

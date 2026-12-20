@@ -40,7 +40,7 @@ missing = run(*command)
 assert missing.returncode != 0 and 'missing' in missing.stderr
 
 
-def evidence(result):
+def evidence(result, *, dirty=True):
     assert 'private-example' not in result.stdout + result.stderr
     path = Path(result.stdout.strip().removeprefix('evidence: '))
     assert path.is_absolute() and not path.is_relative_to(root)
@@ -49,7 +49,8 @@ def evidence(result):
     data = json.loads(report)
     assert data['tools']['python'] == source_version
     assert set(data['tools']) == {'git', 'make', 'python', 'docker', 'compose'}
-    assert data['revision'] == source('rev-parse', 'HEAD')
+    assert data['revision'] == git('rev-parse', 'HEAD')
+    assert data['dirty'] is dirty
     assert data['inputs']['clock'] == '2027-01-11T10:10:00+09:00'
     return data['results']
 
@@ -98,6 +99,21 @@ assert rejected.returncode != 0 and 'secret' in rejected.stderr
 assert marker not in rejected.stdout + rejected.stderr
 
 git('update-index', '--', str(permitted.relative_to(root)))
+settings = cases / 'settings.yaml'
+for field, quote in [('description', '"'), ('password', '"'), ('password', "'")]:
+    value = f'{marker} with spaces!'
+    settings.write_text(f'{field}: {quote}{value}{quote}\n')
+    git('update-index', '--add', '--', str(settings.relative_to(root)))
+    for gate in (check, hook):
+        result = run(*gate)
+        if field == 'description':
+            assert result.returncode == 0
+        else:
+            assert result.returncode != 0 and 'secret' in result.stderr
+            assert marker not in result.stdout + result.stderr
+settings.unlink()
+git('update-index', '--remove', '--', str(settings.relative_to(root)))
+
 negative.write_text("from pathlib import Path\nPath('undeclared-output').touch()\n")
 escaped = run(*command)
 assert escaped.returncode != 0 and 'undeclared' in escaped.stderr
@@ -117,3 +133,40 @@ negative.write_text(
     f"assert os.environ['COMPOSE_PROJECT_NAME'] != {os.environ['COMPOSE_PROJECT_NAME']!r}\n"
 )
 run(*command, env={**os.environ, 'SYNTHETIC_MARKER': marker}, check=True)
+
+
+def checkpoint():
+    git('update-index', '--', 'tests/runner/run.py', 'tests/K00/positive.py', 'tests/K00/negative.py')
+    baseline = git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+                   'commit-tree', git('write-tree'), '-m', 'Offline runner fixture')
+    git('update-ref', 'HEAD', baseline)
+    assert not git('status', '--porcelain')
+
+
+checkpoint()
+assert evidence(run(*command, check=True), dirty=False) == {'positive': 0, 'negative': 0}
+
+# Even when the checkout ends clean, the second case consumed a local change.
+(cases / 'positive.py').write_text("from pathlib import Path\nPath('tests/K00/transient').touch()\n")
+negative.write_text("from pathlib import Path\nPath('tests/K00/transient').unlink()\n")
+checkpoint()
+assert evidence(run(*command, check=True)) == {'positive': 0, 'negative': 0}
+assert not git('status', '--porcelain')
+
+git('switch', '-qc', 'work/K02')
+run(*check, check=True)
+
+extension = root / 'compose/K02.yaml'
+extension.parent.mkdir(exist_ok=True)
+valid = 'services:\n  offline:\n    read_only: true\n'
+malformed = 'services: [\n'
+for staged, working, reject, accept in (
+    (malformed, valid, hook, check),
+    (valid, malformed, check, hook),
+):
+    extension.write_text(staged)
+    git('update-index', '--add', '--', str(extension.relative_to(root)))
+    extension.write_text(working)
+    result = run(*reject)
+    assert result.returncode != 0 and 'Compose' in result.stderr
+    run(*accept, check=True)
