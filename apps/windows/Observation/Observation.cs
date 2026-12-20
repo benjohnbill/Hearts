@@ -25,7 +25,7 @@ public readonly record struct AttachmentInfo(int Type, bool? Hidden, int? Flags)
 public sealed record Draft(string Text, int? AttachmentCount)
 {
     private static readonly Regex Promise = new(
-        @"첨부\s*(?:합니다|드립니다|했습니다|했어|해요|해\s*드|하겠|할게|하였|하니|된\s*파일)" +
+        @"첨부\s*(?:합니다|드립니다|했습니다|했어요?|해요|해\s*드립니다|하겠습니다|할게요?|하였습니다|하니)\b" +
         @"|\b(?:(?:I|we)(?:'ve|’ve|'m|’m|\s+(?:have|am|are|will))?\s+attach(?:ed|ing)?|" +
         @"(?:find|see|is|are)\s+(?:the\s+)?attached|attached\s+(?:is|are))\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);

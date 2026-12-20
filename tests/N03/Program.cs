@@ -81,7 +81,7 @@ if (args.Single() == "negative")
     Console.WriteLine("5 unverifiable scopes and 2 interrupted reads denied");
     window.DuringRead = null;
     window.Current = selected;
-    foreach (var text in new[] { "No attachments are required.", "첨부하지 않습니다.",
+    foreach (var text in new[] { "No attachments are required.", "첨부하지 않습니다.", "첨부된 파일은 없습니다.",
                                 "Please do not attach the document.", "첨부 파일이 필요하지 않습니다." })
     {
         window.Draft = new Draft(text, 0);
@@ -89,7 +89,7 @@ if (args.Single() == "negative")
         if (observation.Active == null || observation.MissingAttachment)
             throw new Exception("A no-attachment statement must stay silent.");
     }
-    Console.WriteLine("4 explicit no-attachment statements suppressed");
+    Console.WriteLine("5 explicit no-attachment statements suppressed");
     window.Draft = Draft.FromAttachments([new AttachmentInfo(1, null, 0)], () => "자료를 첨부합니다.");
     observation.Select(selected);
     if (observation.MissingAttachment || !observation.Status.Contains("확인할 수 없"))
