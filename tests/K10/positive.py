@@ -111,6 +111,8 @@ if __name__ == '__main__':
     from tests.K10.upgrade import prior_database
     with cluster():
         prior_database()
-        compose('run', '--rm', '-T', 'migrate', 'python', '-m', 'unittest', '-v', 'tests.K10.upgrade')
+        compose('run', '--rm', '-T', 'migrate', 'python', '-m', 'unittest', '-v',
+                'tests.K10.upgrade', 'tests.K10.attempts.Terminal', 'tests.K10.delivery.Reassignment')
         compose('run', '--rm', '-T', 'api', 'python', '-m', 'unittest', '-v',
-                'tests.K10.positive', 'tests.K10.delivery', 'tests.K10.attempts')
+                'tests.K10.positive', 'tests.K10.delivery.Queue', 'tests.K10.delivery.Delivery',
+                'tests.K10.attempts.Application')

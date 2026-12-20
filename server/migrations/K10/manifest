@@ -6,6 +6,9 @@
         "003_private_bindings.sql",
         "004_withdrawal.sql",
         "005_transfer.sql",
-        "006_attempts.sql"
+        "006_attempts.sql",
+        "007_consumers.sql",
+        "008_terminal.sql",
+        "009_delivery.sql"
     ]
 }

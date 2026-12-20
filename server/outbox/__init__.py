@@ -48,7 +48,7 @@ class Outbox:
         return _identity(tx, record)
 
     def transfer(self, tx: Transaction, delivery_id: str, *, dedup_key: str):
-        """Only a currently authorized successor can take the same still-queued wake."""
+        """D04 uses a hearts_presenter transaction and resolves the current successor under lock."""
         require(tx)
         identity = self._current(tx, delivery_id)
         moved, = tx.connection.execute('''
@@ -120,8 +120,9 @@ class Outbox:
         if outcome is None or removed:
             return
         self.registry.push_transports[name].withdraw(device, {'reference': reference})
-        # A wake still in flight could arrive after this acknowledgement.
-        if not in_flight:
+        # An unknown send may still be forwarded after this acknowledgement.
+        # Suppression is permanent; repeat only the idempotent withdrawal.
+        if not in_flight and outcome != 'unknown':
             with self.registry.database.transaction(scope) as tx:
                 tx.connection.execute('UPDATE prevention.delivery SET removed = true WHERE delivery_id = %s',
                                       (delivery_id,))

@@ -164,13 +164,19 @@ def _operation(tx, record, refs):
     return binding[0], latest
 
 
-def confirm_non_application(tx: Transaction, result: dict, *refs: Ref, session: str, authority: dict):
-    """C08 alone attests that an exact H08 receipt rules out any late effect."""
-    handoffs.receive('H08', result, session=session, authority=authority, now=now())
+def confirm_non_application(registry, tx: Transaction, result: dict):
+    """C08 uses a hearts_reconciler transaction and resolves current D findings under lock."""
+    policy = registry.policies.get('terminal')
+    if policy is None:
+        raise PermissionError('no reconciliation authority')
+    require(tx)
     identity = tuple(result[key] for key in ('task_id', 'step_id', 'operation_key', 'attempt_id', 'state_revision'))
+    session, authority, refs = policy(tx, identity)
+    handoffs.receive('H08', result, session=session, authority=authority, now=now())
     attested = authority['result_disclosures'][identity]
-    if (attested.get('no_late_effect') is not True or result['request_outcome'] != 'not_applied'
-            or result['verdict'] != 'unmet' or not result.get('receipt_ref')):
+    verified = result.get('receipt_ref') or result.get('restricted_proof') == 'destination_verified'
+    if (not verified or attested.get('no_late_effect') is not True
+            or result['request_outcome'] != 'not_applied' or result['verdict'] != 'unmet'):
         raise PermissionError('no terminal non-application proof')
     binding, latest = _operation(tx, result, refs)
     if not latest:
@@ -181,9 +187,9 @@ def confirm_non_application(tx: Transaction, result: dict, *refs: Ref, session: 
             or not started <= datetime.fromisoformat(result['verified_at']) <= instant):
         raise PermissionError('wrong or already resolved attempt')
     tx.connection.execute('''
-        INSERT INTO prevention.terminal (operation_key, attempt_id, proof_ref, recorded_at)
-        VALUES (%s, %s, %s, %s)
-    ''', (result['operation_key'], attempt, result['receipt_ref'], instant))
+        INSERT INTO prevention.terminal (operation_key, attempt_id, recorded_at)
+        VALUES (%s, %s, %s)
+    ''', (result['operation_key'], attempt, instant))
 
 
 def dispatch(tx: Transaction, approval: dict, attempt_id: str, *refs: Ref):

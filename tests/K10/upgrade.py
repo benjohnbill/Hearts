@@ -18,6 +18,40 @@ def prior_database():
              input=b'CREATE SCHEMA hearts_admin;\n' + schema)
 
 
+def prior_attempts(connection, database):
+    """Install through K10/006, then reproduce its two unsafe decisions as the app."""
+    import json
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+    from server.gates import bind, dispatch
+    from server.migrations.index import ROOT, migrate
+    from tests.K03.examples import NOW, SCOPE
+    from tests.K10.attempts import approval
+
+    with TemporaryDirectory() as directory:
+        root = Path(directory)
+        (root / 'K03').symlink_to(ROOT / 'K03')
+        (root / 'K10').mkdir()
+        manifest = json.loads((ROOT / 'K10/manifest').read_text())
+        manifest['files'] = manifest['files'][:manifest['files'].index('006_attempts.sql') + 1]
+        (root / 'K10/manifest').write_text(json.dumps(manifest))
+        for name in manifest['files']:
+            (root / 'K10' / name).symlink_to(ROOT / 'K10' / name)
+        migrate(connection, root)
+    with database.transaction(SCOPE) as tx:
+        bind(tx, 'original', 'legacy')
+        dispatch(tx, approval(tx, 'original', 'legacy'), 'first')
+        tx.connection.execute('''
+            INSERT INTO prevention.terminal (operation_key, attempt_id, proof_ref, recorded_at)
+            VALUES ('legacy', 'first', 'untrusted', %s)
+        ''', (NOW,))
+        tx.connection.execute('''
+            INSERT INTO prevention.delivery (delivery_id, device, reference, proposal_id, revision,
+                consent_version, transport, dedup_key, outcome, withdrawn, removed)
+            VALUES ('late', 'phone', 'opaque', 'proposal', 1, 1, 'push', 'late', 'unknown', true, true)
+        ''')
+
+
 class Upgrade(TestCase):
     def test_prior_wake_survives_upgrade_and_replay(self):
         import psycopg
@@ -32,17 +66,27 @@ class Upgrade(TestCase):
         # this isolated copy and drop to the runtime role for every application use.
         runtime = "dbname=prior options='-c role=hearts_app'"
         with psycopg.connect() as source, psycopg.connect(dbname='prior', autocommit=True) as prior:
-            with source.cursor().copy("COPY (SELECT * FROM hearts_admin.migrations WHERE name LIKE 'K03/%') TO STDOUT") as rows:
+            # Copy the receipt for the cluster-wide role creation too, never
+            # the receipts for K10 tables, policies or per-database grants.
+            with source.cursor().copy("""
+                COPY (SELECT * FROM hearts_admin.migrations
+                      WHERE name LIKE 'K03/%' OR name = 'K10/007_consumers.sql') TO STDOUT
+            """) as rows:
                 with prior.cursor().copy('COPY hearts_admin.migrations FROM STDIN') as target:
                     for row in rows:
                         target.write(row)
             with Database(runtime).transaction(SCOPE) as tx:
                 self.assertEqual(tx.connection.execute('SELECT current_user').fetchone(), ('hearts_app',))
                 schedule(tx)
+            prior_attempts(prior, Database(runtime))
             migrate(prior)
-            db = discover().database
+            registry = discover()
+            db = registry.database
             db.dsn = runtime
             with db.transaction(SCOPE) as tx:
+                self.assertFalse(tx.connection.execute('SELECT 1 FROM prevention.terminal').fetchone())
+                self.assertIn('late', registry.outbox.pending_withdrawals(tx))
+                self.assertNotIn('late', registry.outbox.pending(tx))
                 prevent(tx, Ref('delete', 'before-replay'))
             migrate(prior)
             check_schema(prior)

@@ -38,7 +38,7 @@ class Phone(Loopback):
         request(self.url, '/withdraw/' + device, wake)
 
 
-class Delivery(TestCase):
+class DeliveryCase(TestCase):
     def setUp(self):
         self.registry = discover()
         self.phone = self.enterContext(Phone())
@@ -53,6 +53,8 @@ class Delivery(TestCase):
         with self.registry.database.transaction(SCOPE) as tx:
             self.box.enqueue(tx, record, dedup_key=self.id(), transport='phone')
 
+
+class Queue(DeliveryCase):
     def test_dedup_is_shared_but_not_the_other_agents_delivery(self):
         db = self.registry.database
         with db.transaction(SCOPE) as tx:
@@ -78,33 +80,51 @@ class Delivery(TestCase):
         self.assertEqual(self.box.send(SCOPE, self.key), 'accepted')
         self.assertEqual(len(self.phone.received), 1)
 
+
+class Reassignment(DeliveryCase):
     def test_transfer_only_unattempted_current_decision(self):
+        import psycopg
+        from tests.K10.security import consumer
+
         db = self.registry.database
+        db.dsn = 'host=postgres user=hearts_app'
         self.enqueue(self.record)
         successor = SCOPE._replace(agent_id='next-agent')
         self.record = dict(self.record, agent_id=successor.agent_id)
-        with self.assertRaises(PermissionError), db.transaction(successor) as tx:
-            self.box.transfer(tx, self.key, dedup_key=self.key)
+        presenter = consumer('hearts_presenter')
+        presenter.policies['delivery'] = self.registry.policies['delivery']
+        with self.assertRaises(PermissionError), presenter.database.transaction(successor) as tx:
+            presenter.outbox.transfer(tx, self.key, dedup_key=self.key)
         next_rights = dict(authority, agent_id=successor.agent_id)
         self.registry.policies['delivery'] = lambda tx, key: (self.record, next_rights, ())
+        presenter.policies['delivery'] = self.registry.policies['delivery']
         with self.assertRaises(PermissionError):
             self.box.send(SCOPE, self.key)
-        with db.transaction(successor) as tx:
-            self.box.transfer(tx, self.key, dedup_key=self.key)
+        with presenter.database.transaction(successor) as tx:
+            presenter.outbox.transfer(tx, self.key, dedup_key=self.key)
         with db.transaction(SCOPE) as tx:
             self.assertNotIn(self.key, self.box.pending(tx))
+            record = self.record
+            with self.assertRaises(psycopg.errors.InsufficientPrivilege), tx.connection.transaction():
+                tx.connection.execute('SELECT prevention.transfer_wake(%s, %s, %s, %s, %s, %s, %s)',
+                                      (self.key, record['device_session'], record['wake']['reference'],
+                                       record['proposal_id'], record['proposal_revision'],
+                                       record['grant']['consent_version'], self.key))
         with db.transaction(successor) as tx:
             self.assertIn(self.key, self.box.pending(tx))
         self.phone.outcome = 'unknown'
         self.assertEqual(self.box.send(successor, self.key), 'unknown')
         self.record = dict(self.record, agent_id=SCOPE.agent_id)
         self.registry.policies['delivery'] = lambda tx, key: (self.record, authority, ())
-        with self.assertRaises(PermissionError), db.transaction(SCOPE) as tx:
-            self.box.transfer(tx, self.key, dedup_key=self.key)
+        presenter.policies['delivery'] = self.registry.policies['delivery']
+        with self.assertRaises(PermissionError), presenter.database.transaction(SCOPE) as tx:
+            presenter.outbox.transfer(tx, self.key, dedup_key=self.key)
         with self.assertRaises(PermissionError):
             self.box.send(SCOPE, self.key)
         self.assertEqual(len(self.phone.received), 1)
 
+
+class Delivery(DeliveryCase):
     def test_revocation_or_replacement_blocks_queued_delivery(self):
         from server.gates import Ref, prevent
 
@@ -219,6 +239,30 @@ registry.outbox.withdraw(SCOPE, sys.argv[1])
             self.assertEqual(first.result(), 'accepted')
         self.assertEqual(len(peer.received), 1)
         self.assertFalse(peer.visible)
+
+    def test_unknown_removal_survives_late_forwarding(self):
+        class Deferred(Phone):
+            def send(self, device, wake):
+                self.forward = lambda: Phone.send(self, device, wake)
+                raise TimeoutError
+
+        peer = self.enterContext(Deferred())
+        self.registry.push_transports['phone'] = peer
+        self.enqueue(self.record)
+        self.assertEqual(self.box.send(SCOPE, self.key), 'unknown')
+        self.box.withdraw(SCOPE, self.key)
+        self.assertFalse(peer.visible)
+        peer.forward()
+        self.assertTrue(peer.visible)
+        restarted = discover()
+        restarted.push_transports['phone'] = peer
+        with restarted.database.transaction(SCOPE) as tx:
+            self.assertIn(self.key, restarted.outbox.pending_withdrawals(tx))
+        restarted.outbox.withdraw(SCOPE, self.key)
+        self.assertFalse(peer.visible)
+        self.assertEqual(len(peer.received), 1)
+        with self.assertRaises(PermissionError):
+            restarted.outbox.send(SCOPE, self.key)
 
     def test_lost_reply_and_unknown_never_dispatch_again(self):
         for outcome in ('reply-lost', 'unknown', 'confirmed_failure', None):
