@@ -40,7 +40,7 @@
       "V07"
     ],
     "model": [
-      "Bedrock GPT-6.1 Terra",
+      "Amazon Ergo 1.0 on Bedrock",
       "V08"
     ],
     "mail": [
@@ -1985,8 +1985,8 @@
         "Q10"
       ],
       "input": "Use the cited acceptance fixtures and a synthetic destination. Record before and after values by revision.",
-      "positive": "Resolve known cases in code. Use the Bedrock GPT-6.1 Terra adapter (ADR 0010) only for permitted interpretation or generation. Limit fields, retention and cost. Validate proposed arguments.",
-      "negative": "Ask about ambiguous identity. Block unapproved export, unclear retention or an unknown maximum. Model output cannot grant permission, extend expiry or run a tool. A file name, extract or summary cannot bypass a device-only or no-export rule.",
+      "positive": "Resolve known cases in code. Use Amazon Ergo 1.0 on Bedrock (global.amazon.ergo-1.0, ADR 0011) only for permitted text interpretation or generation. Limit fields, retention and cost. Validate proposed arguments.",
+      "negative": "Ask about ambiguous identity. Block unapproved export, unclear retention or an unknown maximum. If Ergo fails, do not switch to another model automatically. Model output cannot grant permission, extend expiry or run a tool. A file name, extract or summary cannot bypass a device-only or no-export rule.",
       "run": "make case ID=W02",
       "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
       "branch": "work/W02",
