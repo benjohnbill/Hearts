@@ -27,7 +27,9 @@ await exercise(async (page, origin) => {
   await page.screenshot({path: process.env.HEARTS_FIXTURE + '/desktop.png'});
 
   await page.setViewportSize({width: 375, height: 812});
+  await page.addInitScript(() => { delete globalThis.Temporal; });
   await page.reload();
+  assert.equal(await page.evaluate(() => typeof globalThis.Temporal), 'undefined');
   await row.waitFor();
   assert.ok(await detail.isHidden());
   assert.ok(await simulation.isVisible());

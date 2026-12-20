@@ -21,11 +21,13 @@ def build():
     # K00 gives both processes a private TMPDIR; share the install, never browser state.
     root = Path(tempfile.gettempdir()) / 'web-build'
     web = root / 'apps/web'
-    shutil.copytree('apps/web', web, dirs_exist_ok=True, ignore=shutil.ignore_patterns('node_modules', 'dist'))
+    shutil.copytree('apps/web', web, dirs_exist_ok=True, ignore=shutil.ignore_patterns('node_modules', 'dist', 'dist-synthetic'))
     shutil.copytree(core, root / core, dirs_exist_ok=True)
     if not (web / 'node_modules').exists():
         subprocess.run(['npm', 'ci', '--ignore-scripts', '--no-audit', '--no-fund'], cwd=web, check=True)
     subprocess.run(['npm', 'run', 'build', '--', '--mode', 'synthetic'], cwd=web, check=True)
+    # A later ordinary build must not become the bundle served with the fixture proxy.
+    subprocess.run(['npm', 'run', 'build'], cwd=web, check=True)
     shutil.copy('tests/C00/browser.mjs', web)
     return web
 

@@ -1,3 +1,4 @@
+import {Temporal} from '@js-temporal/polyfill';
 import {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {correctEnd, proposal, type Proposal} from './client';
 
@@ -43,10 +44,6 @@ function Correction({item}: {item: Proposal}) {
   return <form onSubmit={async event => {
     event.preventDefault();
     const local = new FormData(event.currentTarget).get('end') as string;
-    if (typeof Temporal === 'undefined') {
-      setError('이 브라우저에서는 일정 시간대를 확인할 수 없어요.');
-      return;
-    }
     let end: string;
     try {
       end = Temporal.PlainDateTime.from(local)
