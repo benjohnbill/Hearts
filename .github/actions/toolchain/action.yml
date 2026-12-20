@@ -72,10 +72,9 @@ runs:
           -r "$RUNNER_TEMP/runner-requirements.txt"
         # The case scripts import the contract validators, as in the N04 workflow.
         python3 -m pip install -q -r contracts/core/requirements.txt
-        command -v strace >/dev/null || {
-          sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends strace
-        }
+        # N03 traces network calls with strace. C00 checks Korean layout in Chrome.
+        sudo apt-get update -q
+        sudo apt-get install -y -q --no-install-recommends strace fonts-noto-cjk
     - name: Pre-pull digest-pinned Compose images
       shell: bash
       run: |
@@ -91,3 +90,5 @@ runs:
         git --version
         docker --version
         echo "compose $(docker compose version --short)"
+        google-chrome --version
+        fc-list :lang=ko family | sort -u | head -3
