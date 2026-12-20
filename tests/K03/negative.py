@@ -97,11 +97,56 @@ def terminal_restart():
             assert last['state'] == state and last['next_check'] is None
 
 
+def trace_outage():
+    import json
+    import os
+    import socket
+    from datetime import timedelta
+
+    from server.bootstrap import Registry, Worker
+    from server.bootstrap.worker import run_once
+    from server.state import Database, TraceSink
+    from tests.K03.examples import DATABASE, NOW, SCOPE, STEP, advance, envelope, schedule
+
+    os.environ['HEARTS_NOW'] = NOW.isoformat()
+    attempts = []
+    handled = []
+
+    def unavailable(wire):
+        attempts.append(json.loads(wire)['trace_id'])
+        left, right = socket.socketpair()
+        with left, right:
+            left.settimeout(0.05)
+            left.sendall(wire)
+            left.recv(1)  # Receiver accepts the bytes but never acknowledges them.
+
+    def finish(scope, step, worker):
+        handled.append(step['task_id'])
+        with registry.database.transaction(scope) as tx:
+            advance(tx, dict(step, state_revision=3, state='succeeded', checkpoint='stored'), worker)
+
+    registry = Registry()
+    registry.database.trace_sink = TraceSink(lambda scope: envelope('aggregate'), unavailable)
+    registry.workers['recheck'] = Worker(lambda: [SCOPE], finish, timedelta(minutes=1))
+    with DATABASE.transaction(SCOPE) as tx:
+        schedule(tx, 'during-outage')
+    assert run_once(registry, 'original')
+    os.environ['HEARTS_NOW'] = (NOW + timedelta(minutes=2)).isoformat()
+    assert not run_once(registry, 'replacement')
+    assert handled == ['during-outage']
+    assert len(attempts) == len(set(attempts)) == 2
+    with Database().transaction(SCOPE) as tx:
+        assert tx.history('during-outage', STEP[1])[-1]['state'] == 'succeeded'
+        gaps = tx.traces(envelope('aggregate'), pending_only=True)
+        assert {row['trace_id'] for row in gaps} == set(attempts)
+
+
 if __name__ == '__main__':
     missing_owner()
     from tests.K03.fixture import cluster, compose
     with cluster():
         compose('run', '--rm', '-T', 'api', 'python', '-c',
-                'from tests.K03.negative import loss_and_isolation, terminal_restart; '
-                'loss_and_isolation(); terminal_restart()')
-    print('precommit loss, scope isolation and stale assignments passed')
+                'from tests.K03.negative import loss_and_isolation, terminal_restart, trace_outage; '
+                'loss_and_isolation(); terminal_restart(); trace_outage()')
+    print('precommit loss, scope isolation and stale assignments passed; '
+          '2 H10 timeout gaps persisted, 1 handler completion, 0 replays')

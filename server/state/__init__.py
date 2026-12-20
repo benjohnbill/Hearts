@@ -1,9 +1,11 @@
 """PostgreSQL transactions for already authorized server operations."""
+import logging
 import os
 import tomllib
 from collections.abc import Callable
 from contextlib import contextmanager
 from datetime import UTC, datetime
+from http.client import HTTPException
 from pathlib import Path
 from typing import NamedTuple
 from uuid import uuid4
@@ -30,6 +32,7 @@ class Scope(NamedTuple):
 
 
 class TraceSink(NamedTuple):
+    """The adapter makes one time-bounded attempt, raising on transport failure."""
     envelope: Callable[[Scope], dict]
     receive: Callable[[bytes], None]
 
@@ -66,11 +69,27 @@ class Database:
                 return
             traces = list(tx._saved_traces())
         # A receiver never runs under a row lock or before commit.
-        if traces:
+        if not traces:
+            return
+        acknowledged = []
+        try:
             envelope = sink.envelope(scope)
             tx._check(envelope)
             for trace in traces:
                 sink.receive(handoffs.encode('H10', dict(envelope, handoff='H10', **trace)))
+                acknowledged.append(trace['trace_id'])
+        except (OSError, HTTPException):
+            # No retry here: the rest of this batch stays pending, not the business work.
+            logging.warning('H10 delivery gap')
+        if acknowledged:
+            try:
+                with self.transaction(scope) as receipt:
+                    receipt.connection.execute('''
+                        UPDATE step_state SET trace_pending = false
+                        WHERE trace_pending AND trace->>'trace_id' = ANY(%s)
+                    ''', (acknowledged,))
+            except psycopg.OperationalError:
+                logging.warning('H10 acknowledgement gap')
 
     def claim(self, scope: Scope, *, handler, worker_id, lease):
         """Return only after committing the short claim. A wake is not permission to send."""
@@ -161,10 +180,11 @@ class Transaction:
                      software_version=VERSION, started_at=stamp, ended_at=stamp,
                      outcome_class='success', cost=None, unit='KRW')
         inserted = self.connection.execute('''
-            INSERT INTO step_state (task_id, step_id, state_revision, progress, handler, worker_id, wake_at, trace)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING
+            INSERT INTO step_state (task_id, step_id, state_revision, progress, handler, worker_id,
+                                    wake_at, trace, trace_pending)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING
         ''', (step['task_id'], step['step_id'], step['state_revision'], Jsonb(step),
-              handler, worker_id, step['next_check'], Jsonb(trace)))
+              handler, worker_id, step['next_check'], Jsonb(trace), self._inserted is not None))
         if inserted.rowcount:
             if self._inserted is not None:
                 self._inserted.append((step['task_id'], step['step_id'], step['state_revision'], trace['trace_id']))
@@ -175,9 +195,12 @@ class Transaction:
             if saved != (step, handler):
                 raise ValueError('conflicting step revision')
 
-    def traces(self, envelope):
+    def traces(self, envelope, *, pending_only=False):
         self._check(envelope)
-        for trace, in self.connection.execute('SELECT trace FROM step_state'):
+        query = 'SELECT trace FROM step_state'
+        if pending_only:
+            query += ' WHERE trace_pending'
+        for trace, in self.connection.execute(query):
             record = dict(envelope, handoff='H10', **trace)
             handoffs.validate('H10', record)
             yield record

@@ -50,6 +50,7 @@ def persisted():
         assert step['operation_key'] == 'recheck-a' and 'attempt_id' not in step
 
         trace, = tx.traces(envelope('aggregate'))
+        assert not list(tx.traces(envelope('aggregate'), pending_only=True))
         assert trace['stage'] == 'execution' and trace['cost'] is None
         assert trace['started_at'] == NOW.isoformat()
         assert not {'task_id', 'checkpoint', 'operation_key', 'step_id'} & trace.keys()
