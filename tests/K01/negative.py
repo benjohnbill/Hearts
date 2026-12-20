@@ -206,3 +206,24 @@ with observer:
     assert request(observer.url, '/changes', delivery)[0] == 200
     assert observer.counts() is None
     assert len(observer.effects) == 1
+
+with ClientAPI(now, authority) as api:
+    api.publish(proposal)
+    api.publish(dict(proposal, proposal_revision=2, decision='suppress'))
+    api.publish(dict(examples['H06'], proposal_revision=2))
+    assert request(api.url, card)[0] == 409
+    assert request(api.url, submit, dict(answer, proposal_revision=2))[0] == 409
+    assert request(api.url, approval_path)[0] == 409
+
+with ClientAPI(now, authority) as api:
+    api.publish(proposal)
+    later = dict(answer, response='later', wake_at='2027-01-11T12:00:00+09:00')
+    assert request(api.url, submit, later)[1]['outcome'] == 'received'
+    for changed in (answer, dict(later, wake_at='2027-01-11T14:00:00+09:00'),
+                    dict(later, scope='another'), dict(later, response_id='new')):
+        assert request(api.url, submit, changed)[0] == 409
+    for changed in (dict(later, respondent_id='other'), dict(later, grant=examples['H06']['grant'])):
+        assert request(api.url, submit, changed)[0] == 403
+    assert request(api.url, submit, later, session='unknown')[0] == 403
+    assert request(api.url, submit, later)[1]['outcome'] == 'duplicate'
+    assert request(api.url, card)[0] == 409

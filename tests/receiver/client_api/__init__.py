@@ -35,19 +35,25 @@ class ClientAPI(Loopback):
         self.approvals: dict[tuple[str, str], dict] = {}
 
     def _allowed(self, record):
-        grant = record['grant']
+        if not self._authorized(record):
+            return False
+        if record['handoff'] not in ('H03', 'H06'):
+            return True
         if 'change' in record:
             change = record['change']
             if (change['account_id'] not in self.authority['accounts']
-                    or any(field not in grant['allowed_fields'] for side in ('before', 'after')
+                    or any(field not in record['grant']['allowed_fields'] for side in ('before', 'after')
                            for field in change[side])):
                 return False
+        return all(s['owner_id'] == record['owner_id'] and s['account_id'] in self.authority['accounts']
+                   for s in record['evidence'])
+
+    def _authorized(self, record):
+        grant = record['grant']
         return (all(record[k] == self.authority[k] for k in ('requester_id', 'owner_id', 'agent_id', 'roles'))
                 and record['device_session'] in self.authority['device_sessions']
                 and any(same_terms('Grant', grant, approved) for approved in self.authority['grants'])
-                and datetime.fromisoformat(grant['valid_from']) <= self.now < datetime.fromisoformat(grant['valid_until'])
-                and all(s['owner_id'] == record['owner_id'] and s['account_id'] in self.authority['accounts']
-                        for s in record.get('evidence', [])))
+                and datetime.fromisoformat(grant['valid_from']) <= self.now < datetime.fromisoformat(grant['valid_until']))
 
     def publish(self, record: dict) -> None:
         kind = record.get('handoff')
@@ -74,7 +80,7 @@ class ClientAPI(Loopback):
 
     def _open(self, proposal):
         revision = proposal['proposal_id'], proposal['proposal_revision']
-        return (revision not in self.closed
+        return (proposal['decision'] != 'suppress' and revision not in self.closed
                 and ('expires_at' not in proposal or self.now < datetime.fromisoformat(proposal['expires_at'])))
 
     def _current(self, approval):
@@ -106,7 +112,7 @@ class ClientAPI(Loopback):
             task = parts[3]
             if method == 'POST' and parts[4:] == ['stop']:
                 validate('Stop', body)
-                if (not self._allowed(body) or body['device_session'] != session or body['task_id'] != task
+                if (not self._authorized(body) or body['device_session'] != session or body['task_id'] != task
                         or not any(key[0] == task for key in self.steps)):
                     return error(403, 'not_permitted')
                 return 200, {'outcome': 'received'}
@@ -132,13 +138,13 @@ class ClientAPI(Loopback):
         proposal = self.proposals.get(parts[3])
         if not proposal or not self._allowed(proposal):
             return error(404, 'not_found')
-        if not self._open(proposal):
-            return error(409, 'stale_revision')
         if method == 'GET' and len(parts) == 4:
+            if not self._open(proposal):
+                return error(409, 'stale_revision')
             return 200, dict(proposal, device_session=session)
         if method == 'POST' and parts[4:] == ['responses']:
             validate('H04', body)
-            if (not self._allowed(body) or body['device_session'] != session
+            if (not self._authorized(body) or body['device_session'] != session
                     or not same_terms('Grant', body['grant'], proposal['grant'])
                     or body['respondent_id'] != self.authority['requester_id']):
                 return error(403, 'not_permitted')
@@ -147,11 +153,16 @@ class ClientAPI(Loopback):
                 return error(409, 'stale_revision')
             revision = body['proposal_id'], body['proposal_revision']
             choice = revision, body['response'], body['scope']
+            # Bind the receipt to the original decision, not optional wire metadata.
+            decision = (choice, body['respondent_id'], body['responded_at'], body.get('correction'),
+                        body.get('wake_at'), body.get('confirmed'))
             previous = self.responses.get(body['response_id'])
-            if previous and choice != previous:
+            if previous == decision:
+                return 200, {'response_id': body['response_id'], 'outcome': 'duplicate'}
+            if previous or not self._open(proposal):
                 return error(409, 'stale_revision')
             duplicate = choice in self.applied
-            self.responses[body['response_id']] = choice
+            self.responses[body['response_id']] = decision
             self.applied.add(choice)
             if body['response'] in ('reject_once', 'block_topic', 'edit', 'later'):
                 self.closed.add(revision)

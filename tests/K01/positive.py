@@ -81,3 +81,16 @@ with ClientAPI(now, authority) as api:
     assert read_v1(encode('H03', suppression)) == (None, None, 'suppress')
     assert request(api.url, card)[0] == 404
     assert request(api.url, card + '/responses', response)[0] == 404
+
+with ClientAPI(now, authority) as api:
+    api.publish(proposal)
+    response_with_metadata = dict(response, change={'account_id': 'demo-personal'}, evidence=['caption'])
+    assert request(api.url, card + '/responses', response_with_metadata) == (200, receipt)
+    assert request(api.url, card + '/responses', response)[1]['outcome'] == 'duplicate'
+
+with ClientAPI(now, authority) as api:
+    api.publish(proposal)
+    reject = dict(response, response='reject_once')
+    assert request(api.url, card + '/responses', reject) == (200, receipt)
+    assert request(api.url, card + '/responses', reject) == (200, {'response_id': 'r42', 'outcome': 'duplicate'})
+    assert request(api.url, card)[0] == 409
