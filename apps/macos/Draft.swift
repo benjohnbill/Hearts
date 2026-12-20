@@ -54,7 +54,7 @@ final class DraftObserver {
             return
         }
         var missing = true
-        let attachment = NSAttributedString.Key(kAXAttachmentTextAttribute)
+        let attachment = NSAttributedString.Key(kAXAttachmentTextAttribute.takeUnretainedValue() as String)
         draft.enumerateAttributes(in: NSRange(location: 0, length: draft.length)) { attributes, _, stop in
             if attributes[.attachment] != nil || attributes[attachment] != nil {
                 missing = false
