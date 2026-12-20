@@ -12,11 +12,33 @@ from pathlib import Path
 # Reject credential files and common literal assignments, never echo a match.
 CREDENTIAL = re.compile(
     rb'-----BEGIN [\w ]*PRIVATE KEY-----|(?:AKIA|ASIA)[A-Z0-9]{16}|'
-    rb'\b(?:gh[pousr]_|github_pat_|sk-)[\w-]{12,}|Bearer\s+[\w.~-]{10,}|'
-    rb'''(?:api[_-]?key|access[_-]?key(?:_id)?|token|secret|password)["']?\s*[:=]\s*'''
-    rb'''(?:"(?:[^"\\\r\n]|\\.)+"|'(?:[^'\\\r\n]|\\.)+'|[\w./+~-]{10,}(?=\s|$))''',
+    rb'\b(?:gh[pousr]_|github_pat_|sk-)[\w-]{12,}|Bearer\s+[\w.~-]{10,}',
     re.I,
 )
+ASSIGNMENT = re.compile(
+    rb'''(?<!\$\{)\b\w*(?:api[_-]?key|access[_-]?key(?:_id)?|token|secret|password)["']?[ \t]*[:=][ \t]*'''
+    rb'''(?="((?:[^"\\\r\n]|\\.)+)"|'((?:[^'\\\r\n]|\\.)+)'|([^\s"'][^\r\n]*))''',
+    re.I,
+)
+
+
+# Compose substitutes plain and required references. A default or suffix is literal data.
+REFERENCE = re.compile(rb'\$(?:[a-z_]\w*|\{[a-z_]\w*(?::?\?[^{}\r\n]*)?\})', re.I)
+
+
+def contains_secret(data, *, source=False):
+    if CREDENTIAL.search(data):
+        return True
+    for match in ASSIGNMENT.finditer(data):
+        double, single, plain = match.groups()
+        # Look ahead so a source expression cannot hide another key on the same line.
+        # In code retain the bare-token heuristic; config literals have no minimum length.
+        if source and plain and not re.match(rb'\S{10}', plain):
+            continue
+        value = double or single or plain.partition(b' #')[0].rstrip()
+        if not REFERENCE.fullmatch(value):
+            return True
+    return False
 
 
 def tools(env):
@@ -90,7 +112,7 @@ def audit():
             if not path.is_file():
                 continue
             data = path.read_bytes()
-        if path.name.startswith('.env') or CREDENTIAL.search(data):
+        if path.name.startswith('.env') or contains_secret(data, source=path.suffix == '.py'):
             sys.exit('possible secret in input')
         try:
             if path.suffix == '.py':
@@ -161,7 +183,7 @@ with tempfile.TemporaryDirectory() as tmp:
         with (output / f'{script.stem}.private.log').open('w+b') as log:
             run = subprocess.run([sys.executable, '-B', script], env=env, stdout=log, stderr=log)
             log.seek(0)
-            if any(CREDENTIAL.search(line) for line in log):
+            if any(contains_secret(line) for line in log):
                 log.truncate(0)
                 sys.exit('possible secret in case output')
         results[script.stem] = run.returncode

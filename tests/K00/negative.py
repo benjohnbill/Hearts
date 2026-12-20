@@ -27,9 +27,13 @@ objects = source('rev-parse', '--path-format=absolute', '--git-path', 'objects')
 git('update-ref', 'HEAD', source('rev-parse', 'HEAD'))
 git('read-tree', 'HEAD')
 git('checkout-index', '--all')
-for name in ['Makefile', 'compose.yaml']:
+config_files = ['Makefile', 'compose.yaml']
+for name in config_files:
     shutil.copy(name, root)
 shutil.copytree('tests/runner', root / 'tests/runner', dirs_exist_ok=True)
+# Exercise a permitted local edit even when the caller's checkout is clean.
+with (root / 'compose.yaml').open('a') as config:
+    config.write('\n# Offline fixture input\n')
 cases = root / 'tests/K00'
 cases.mkdir(exist_ok=True)
 (cases / 'positive.py').write_text("print('private-example')\n")
@@ -136,7 +140,7 @@ run(*command, env={**os.environ, 'SYNTHETIC_MARKER': marker}, check=True)
 
 
 def checkpoint():
-    git('update-index', '--', 'tests/runner/run.py', 'tests/K00/positive.py', 'tests/K00/negative.py')
+    git('add', '--', *config_files, 'tests/runner', 'tests/K00')
     baseline = git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
                    'commit-tree', git('write-tree'), '-m', 'Offline runner fixture')
     git('update-ref', 'HEAD', baseline)
@@ -170,3 +174,27 @@ for staged, working, reject, accept in (
     result = run(*reject)
     assert result.returncode != 0 and 'Compose' in result.stderr
     run(*accept, check=True)
+
+
+def compose_password(value):
+    field = 'POSTGRES_PASSWORD'
+    extension.write_text(f'services:\n  offline:\n    environment:\n      {field}: {value}\n')
+    git('update-index', '--', str(extension.relative_to(root)))
+
+
+for literal in (f'{marker}!', '${X:-abc}'):
+    compose_password(literal)
+    for gate in (check, hook):
+        result = run(*gate)
+        assert result.returncode != 0 and 'secret' in result.stderr
+        assert literal not in result.stdout + result.stderr
+
+# The runner supplies a synthetic clock, not the developer's environment.
+compose_password('"${HEARTS_NOW:?synthetic fixture variable required}"')
+for gate in (check, hook):
+    run(*gate, check=True)
+
+compose_password('"${HEARTS_DB_PASSWORD:?synthetic fixture variable required}"')
+for gate in (check, hook):
+    result = run(*gate)
+    assert result.returncode != 0 and 'Compose' in result.stderr
