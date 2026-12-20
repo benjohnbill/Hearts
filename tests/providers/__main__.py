@@ -12,10 +12,12 @@ from urllib.request import urlopen
 from urllib.parse import parse_qs, urlsplit
 
 from tests.receiver.external_sink import ExternalSink
+from tests.replay.transport import control, transport
 
 
 ACCOUNT = 'demo-personal'
 TARGET = 'demo-calendar/cal-42'
+SIBLING = 'demo-calendar/cal-43'
 START = datetime.fromisoformat(os.environ['HEARTS_NOW'])
 
 
@@ -36,6 +38,9 @@ class Sources:
         self.access = []
         self.failures = {}
         self.calendar = True
+        self.attendees = {TARGET: []}
+        self.recurrence = {TARGET: None}
+        self.attendee_limit = None
 
         self.mail_fields = {'headers', 'body'}
         self.write = False
@@ -66,11 +71,28 @@ class Sources:
         elif command == 'release':
             self.waiting = False
             lock.notify_all()
+        elif command == 'attendee_limit':
+            self.attendee_limit = params['limit']
         elif command == 'user_edit':
             revision, before = self.sink.state(ACCOUNT, TARGET)
-            self.sink.seed(ACCOUNT, TARGET, revision + 1, params['value'])
+            value = params.get('value', before)
+            attendees = params.get('attendees', self.attendees[TARGET])
+            if 'recurrence' in params:
+                recurrence = params['recurrence']
+                self.recurrence[TARGET] = recurrence
+                if recurrence is not None:
+                    # The reference series repeats weekly; preserve the sibling across later edits.
+                    if SIBLING not in self.recurrence:
+                        sibling = {k: (datetime.fromisoformat(v) + timedelta(weeks=1)).isoformat()
+                                   for k, v in value.items()}
+                        self.sink.seed(ACCOUNT, SIBLING, 1, sibling)
+                        self.recurrence[SIBLING] = dict(recurrence, original_start=sibling['start'])
+                        self.attendees[SIBLING] = attendees
+            self.sink.seed(ACCOUNT, TARGET, revision + 1, value)
             self.user_edits.append(dict(at=self.sink.now, actor='demo-user', account_id=ACCOUNT, target=TARGET,
-                                        before=before, value=params['value'], revision=revision + 1))
+                                        before=before, value=value, revision=revision + 1,
+                                        before_attendees=self.attendees[TARGET], attendees=attendees))
+            self.attendees[TARGET] = attendees
         elif command == 'fail_read':
             self.failures[params['path']] = params['status']
         elif command == 'signal':
@@ -127,7 +149,8 @@ class Sources:
         return None if interruption == 'after_effect' else response
 
     def deliver(self, body):
-        _, before = self.sink.state(ACCOUNT, TARGET)
+        target = body['target']
+        before = self.sink.state(ACCOUNT, target)[1] if target in self.recurrence else None
         status, result = self.post('/changes', body)
         self.outcomes[body['attempt_id']] = 'applied' if status == 200 else 'not_applied'
         if status == 200:
@@ -155,7 +178,7 @@ class Sources:
             if findings['outcome'] == 'applied':
                 findings['actor'] = next(e['actor'] for e in self.effects if e['attempt_id'] == attempt)
         if self.sink.counts() is not None:
-            findings['effect_count'] = len(self.effects) + len(self.user_edits)
+            findings['effect_count'] = sum(e['target'] == TARGET for e in self.effects) + len(self.user_edits)
         return {k: v for k, v in findings.items() if k in self.disclose.get(attempt, ())}
 
     def delay(self, path):
@@ -181,7 +204,8 @@ class Sources:
             fields = query.get('fields', ['headers'])[0].split(',')
             allowed = set(fields) <= self.mail_fields
         else:
-            fields = ['proof'] if path == '/proof' else ['start', 'end', 'attendees', 'recurrence']
+            fields = ['proof'] if path == '/proof' else [
+                'start', 'end', 'time_zone', 'attendees', 'attendees_complete', 'recurrence']
             allowed = self.calendar
         if not allowed or account != ACCOUNT:
             response = 403, {'code': 'not_permitted'}
@@ -215,9 +239,15 @@ class Sources:
                 self.cursors[next_page, frozenset(fields)] = (read_id, pages, index + 1)
             return 200, dict(result, items=items, next=next_page,
                              coverage='partial' if next_page else 'complete')
-        revision, values = self.sink.state(ACCOUNT, TARGET)
-        return 200, dict(result, source_ref=TARGET, source_revision=revision, time_zone='Asia/Seoul',
-                         values=values, attendees=[], recurrence=None)
+        target = query.get('target', [TARGET])[0]
+        if target not in self.recurrence:
+            return 404, {'code': 'not_found'}
+        revision, values = self.sink.state(ACCOUNT, target)
+        attendees = self.attendees[target]
+        visible = attendees if self.attendee_limit is None else attendees[:self.attendee_limit]
+        return 200, dict(result, source_ref=target, source_revision=revision, time_zone='Asia/Seoul',
+                         values=values, attendees=visible, attendees_complete=len(visible) == len(attendees),
+                         recurrence=self.recurrence[target])
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -260,9 +290,13 @@ class Handler(BaseHTTPRequestHandler):
 
 
 lock = Condition()
-with ExitStack() as receivers, ThreadingHTTPServer(('', 8080), Handler) as server:
+internal = os.environ.get('HEARTS_WITNESS') == '1'
+bind = ('127.0.0.1', 0) if internal else ('', 8080)
+with ExitStack() as receivers, ThreadingHTTPServer(bind, Handler) as server, ExitStack() as routes:
     sources = Sources(receivers.enter_context(ExternalSink(START)))
     Thread(target=server.serve_forever, daemon=True).start()
+    if internal:
+        witness = routes.enter_context(transport(f'127.0.0.1:{server.server_port}', ('', 8080)))
     print('ready')
     for line in sys.stdin:
         command, params = json.loads(line)
@@ -272,7 +306,12 @@ with ExitStack() as receivers, ThreadingHTTPServer(('', 8080), Handler) as serve
                 receivers.close()
                 sources = Sources(receivers.enter_context(ExternalSink(START)))
                 result = None
+            elif internal and (command == 'redirect' or
+                               command == 'disconnect' and params['stage'] == 'before_handler'):
+                result = None
             else:
                 result = sources.control(command, params)
+            if internal:
+                result = control(witness, command, params, result)
             print(json.dumps(result, default=datetime.isoformat))
     server.shutdown()
