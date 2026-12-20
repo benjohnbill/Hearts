@@ -1,7 +1,9 @@
 """Internal API for the observation scheduler. Live routes stay disabled."""
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
+from email.utils import parsedate_to_datetime
+from hashlib import sha256
 from functools import partial
 import json
 from uuid import uuid4
@@ -9,8 +11,9 @@ from uuid import uuid4
 from jsonschema import ValidationError
 
 from contracts import handoffs
+from server.gates import Ref, prevent
 from server.state import now
-from .records import Gap
+from .records import Gap, Quota
 from .wire import OfflineTransport, collect
 
 
@@ -21,10 +24,25 @@ KEY = 'collection_id = %s AND processing_id = %s'
 @dataclass(frozen=True)
 class Result:
     observation: dict | None
-    last_complete: object
-    next_check: object
+    last_complete: datetime | None
+    next_check: datetime | None
     gap: str | None = None
     history_gap: str | None = None
+
+
+def retry_at(problem):
+    current = now()
+    if isinstance(problem, Quota) and problem.retry_after:
+        value = problem.retry_after.strip()
+        try:
+            if value.isascii() and value.isdecimal():
+                return current + timedelta(seconds=int(value))
+            advised = parsedate_to_datetime(value)
+            if advised.tzinfo and advised > current:
+                return advised
+        except (ValueError, TypeError, OverflowError):
+            pass
+    return current + PERIOD
 
 
 def register(registry):
@@ -59,19 +77,21 @@ class GoogleReads:
                 not isinstance(signal, str) or not signal.strip()):
             raise PermissionError
         read = Read(self.registry, binding, tuple(credentials), grant_id, aws_grant_id)
-        with read.authorized() as (db, _, _):
+        with read.authorized() as (db, _, _, _):
             db.execute('''INSERT INTO google_read_state (collection_id, processing_id)
                           VALUES (%s, %s) ON CONFLICT DO NOTHING''', read.key)
             due, last, gap, history = db.execute(f'''
                 SELECT next_check, last_complete, gap, history_gap FROM google_read_state
                 WHERE {KEY} FOR UPDATE''', read.key).fetchone()
-            if signal is None and due and now() < due:
+            if due and now() < due and (signal is None or gap == 'quota'):
                 return Result(None, last, due, gap, history)
             # Invalidate earlier in-flight reads before I/O. A crash leaves the last
             # complete checkpoint intact and a new baseline due on the next tick.
             epoch, = db.execute(f'''
                 UPDATE google_read_state SET epoch = epoch + 1, gap = 'refresh_pending', next_check = NULL
                 WHERE {KEY} RETURNING epoch''', read.key).fetchone()
+
+        started = now()
 
         def fetch(cursor):
             self._check_route()
@@ -87,16 +107,16 @@ class GoogleReads:
                 # Only a definitive expiration gets one new baseline. Preserve
                 # evidence of the missing interval, including on another crash.
                 history = str(exc)
-                with read.authorized() as (db, _, _):
+                with read.authorized() as (db, _, _, _):
                     if not db.execute(f'''UPDATE google_read_state SET history_gap = %s
                                           WHERE {KEY} AND epoch = %s''', (history, *read.key, epoch)).rowcount:
                         raise Gap('superseded')
                 result = collect(binding, fetch)
-            return read.commit(epoch, delivery, result, history)
+            return read.commit(epoch, delivery, result, history, started)
         except (Gap, ValidationError) as exc:
             reason = str(exc) if isinstance(exc, Gap) else 'invalid_fields'
-            with read.authorized() as (db, _, _):
-                due = now() + PERIOD
+            with read.authorized() as (db, _, _, _):
+                due = retry_at(exc)
                 if not db.execute(f'''UPDATE google_read_state SET gap = %s, next_check = %s
                                       WHERE {KEY} AND epoch = %s''', (reason, due, *read.key, epoch)).rowcount:
                     return Result(None, last, None, 'superseded', history)
@@ -128,11 +148,13 @@ class Read:
                                              channel='internal', destination='aws'))
             if cloud['parent_id'] != self.key[0]:
                 raise PermissionError
-            yield tx.connection, device, cloud
+            yield tx.connection, device, cloud, tx
 
-    def commit(self, epoch, delivery, result, history):
+    def commit(self, epoch, delivery, result, history, started):
         revision, read_id, observed = result
-        with self.authorized() as (db, device, authority):
+        with self.authorized() as (db, device, authority, tx):
+            if not started <= observed <= now():
+                raise Gap('stale_observation')
             state = db.execute(f'''SELECT last_revision, deleted, last_complete, sealed
                                    FROM google_read_state WHERE {KEY} AND epoch = %s FOR UPDATE''',
                                (*self.key, epoch)).fetchone()
@@ -143,6 +165,10 @@ class Read:
                 raise Gap('deleted_source')
             if previous and (revision.number < previous or observed < last):
                 raise Gap('late_revision')
+            if not db.execute('''INSERT INTO google_read_receipt (collection_id, processing_id, read_digest)
+                                 VALUES (%s, %s, %s) ON CONFLICT DO NOTHING''',
+                              (*self.key, sha256(read_id.encode()).digest())).rowcount:
+                raise Gap('replayed_read')
             if revision.number >= 10**20:
                 raise Gap('invalid_revision')
             vault = self.registry.google.vault
@@ -169,4 +195,11 @@ class Read:
                            last_complete = %s, next_check = %s, gap = NULL WHERE {KEY}''',
                        (revision.number, revision.deleted, vault.encrypt(handoffs.encode('H01', record)),
                         observed, due, *self.key))
+            if revision.deleted:
+                # K04 already serializes this account and checks source deletion
+                # on every grant. A sibling grant cannot bring the item back.
+                prevent(tx, Ref('delete', revision.source))
+                db.execute('''DELETE FROM google_read_state WHERE collection_id IN
+                              (SELECT grant_id FROM access_grant WHERE source_ref = %s)''',
+                           (revision.source,))
             return Result(record, observed, due, None, history)

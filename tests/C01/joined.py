@@ -53,9 +53,8 @@ def positive(client, grants, read):
     assert event['values']['attendees'] == [] and event['values']['recurrence'] is None
     with patch.dict(os.environ, HEARTS_NOW='2027-01-11T10:24:59+09:00'):
         assert read('body').observation is None
-    with patch.dict(os.environ, HEARTS_NOW='2027-01-11T10:25:00+09:00'):
-        refreshed = read('body').observation
-        assert refreshed['read_id'] != body['read_id'] and refreshed['source_revision'] == 2
+    refreshed = read('body', signal='changed').observation
+    assert refreshed['read_id'] != body['read_id'] and refreshed['source_revision'] == 2
     client.revoke(grants['body'][0])
     with TestCase().assertRaises(PermissionError):
         read('body', signal='after-withdrawal')

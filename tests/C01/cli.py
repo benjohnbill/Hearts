@@ -22,7 +22,7 @@ def exercise(negative):
         if argv[1:3] == ('gmail', 'search_threads'):
             if '--pageToken=more' not in argv:
                 return dict(threads=[], nextPageToken=more)
-            return dict(threads=[dict(id='t'), dict(id='t')])
+            return dict(threads=[dict(id='t', messageCount=2), dict(id='t')])
         if argv[1:3] == ('gmail', 'get_thread'):
             assert argv[3:] == ('--threadId=t', '--messageFormat=PLAIN_TEXT')
             return detail
@@ -51,7 +51,11 @@ def exercise(negative):
     detail['messageCount'] = 3
     with check.assertRaisesRegex(Gap, 'partial_thread'):
         mail()
-    detail['messageCount'] = 2
+    detail.pop('messageCount')
+    detail['messages'] = [notice]
+    with check.assertRaisesRegex(Gap, 'partial_thread'):
+        mail()
+    detail['messages'] = [dict(id='old'), notice]
     with check.assertRaisesRegex(Gap, 'missing_zone'):
         cli.mail('in:inbox', 'mail-2', author_zone=lambda msg: None, bodies=True)
     event['status'] = 'cancelled'

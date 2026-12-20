@@ -49,8 +49,9 @@ class WorkspaceCLI:
                 seen.add(ref)
                 detail = self._read('gmail', 'get_thread', threadId=ref, messageFormat='PLAIN_TEXT')
                 messages = detail.get('messages')
-                if (detail.get('id') != ref or not isinstance(messages, list) or not messages
-                        or detail.get('messageCount', len(messages)) != len(messages)
+                counts = [obj['messageCount'] for obj in (thread, detail) if 'messageCount' in obj]
+                if (detail.get('id') != ref or not isinstance(messages, list) or not messages or not counts
+                        or any(type(count) is not int or count != len(messages) for count in counts)
                         or detail.get('nextPageToken')):
                     raise Gap('partial_thread')
                 for message in messages:

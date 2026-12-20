@@ -8,7 +8,7 @@ from http.client import HTTPException, HTTPResponse
 from types import MappingProxyType, SimpleNamespace
 from urllib.parse import urlencode, urlsplit
 
-from .records import Gap, Revision, instant, latest, pages, zone
+from .records import Gap, Quota, Revision, instant, latest, pages, zone
 
 
 CALENDAR = ('start', 'end', 'time_zone', 'attendees', 'attendees_complete', 'recurrence')
@@ -38,6 +38,9 @@ class Binding:
             query['target'] = self.source
         else:
             path = '/mail'
+            # K02's test mailbox is pre-scoped to this source. Its field
+            # selector alone is not sufficient to enable a live Gmail route.
+            query['source_ref'] = self.source
             query['fields'] = self.operation
         if cursor is not None:
             query['cursor'] = cursor
@@ -58,7 +61,9 @@ def receive(reader):
         with HTTPResponse(SimpleNamespace(makefile=lambda mode: reader)) as response:
             response.begin()
             status = response.status
-            if not (status == 200 or status == 404):
+            if status == 429:
+                raise Quota(response.getheader('Retry-After'))
+            if status not in (200, 404):
                 return status, None
             if response.length is not None and response.length > LIMIT:
                 raise Gap('response_limit')
@@ -77,7 +82,8 @@ def receive(reader):
 
 def failure(status, data, operation, cursor):
     if status == 404 and operation != 'calendar' and (
-            cursor is not None or (data or {}).get('code') in ('expired_cursor', 'history_expired')):
+            (data or {}).get('code') == 'history_expired'
+            or cursor is not None and (data or {}).get('code') == 'expired_cursor'):
         return 'expired_history'
     if status == 410 and operation == 'calendar':
         return 'expired_sync'
@@ -105,7 +111,7 @@ class OfflineTransport:
         finally:
             self._current.reset(handle)
         if result is None:
-            raise Gap(problems[0] if problems else 'unknown')
+            raise problems[0] if problems else Gap('unknown')
         return result
 
     @contextmanager
@@ -127,12 +133,15 @@ class OfflineTransport:
         def parse(reader):
             try:
                 status, data = receive(reader)
+            except Quota as exc:
+                problems.append(exc)
+                return 'failed', None
             except Gap as exc:
-                problems.append(str(exc))
+                problems.append(exc)
                 return 'unknown', None
             if status == 200:
                 return 'succeeded', data
-            problems.append(failure(status, data, operation, cursor))
+            problems.append(Gap(failure(status, data, operation, cursor)))
             return 'failed', None
 
         with socket.create_connection(endpoint, timeout=5) as connection:
@@ -189,6 +198,8 @@ def collect(binding, fetch):
             raise Gap('changed_baseline')
         identity = read_id, stamp
         if binding.operation == 'calendar':
+            if page.get('coverage', 'occurrence') not in ('occurrence', 'complete'):
+                raise Gap('partial_range')
             if page.get('next'):
                 raise Gap('unexpected_cursor')
             return latest([_revision(binding, page)], binding.source), read_id, stamp

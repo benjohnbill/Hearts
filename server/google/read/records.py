@@ -8,6 +8,12 @@ class Gap(Exception):
     """Only non-content reason codes cross the adapter boundary."""
 
 
+class Quota(Gap):
+    def __init__(self, retry_after):
+        super().__init__('quota')
+        self.retry_after = retry_after
+
+
 @dataclass(frozen=True)
 class Revision:
     source: str
