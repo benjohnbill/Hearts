@@ -25,3 +25,5 @@ jobs:
           python3 -m pip install -q -r contracts/core/requirements.txt
       - name: Positive native case
         run: HEARTS_FIXTURE=$(mktemp -d) python3 tests/N04/positive.py
+      - name: Negative native case
+        run: HEARTS_FIXTURE=$(mktemp -d) python3 tests/N04/negative.py

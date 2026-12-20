@@ -1,0 +1,44 @@
+import AppKit
+
+@main
+struct Negative {
+    @MainActor static func main() throws {
+        let selected = DraftScope(window: "selected", account: "demo-personal", input: "draft")
+        let changed: [DraftScope?] = [
+            DraftScope(window: "other", account: selected.account, input: selected.input),
+            DraftScope(window: selected.window, account: "other", input: selected.input),
+            DraftScope(window: selected.window, account: selected.account, input: "other"),
+            nil, // Permission withdrawn; no current surface.
+        ]
+        for next in changed {
+            var current: DraftScope? = selected
+            var reads: [DraftScope] = []
+            let observer = DraftObserver(current: { current }, read: { scope in
+                reads.append(scope)
+                return NSAttributedString(string: current == selected ? "Deadline" : "Unselected marker")
+            })
+            observer.start()
+            precondition(observer.attachmentMissing == true)
+            current = next
+            observer.refresh()
+            current = selected
+            observer.refresh()
+            guard reads == [selected], observer.scope == nil, observer.desktop == nil,
+                  observer.attachmentMissing == nil else {
+                print("Capture continued or retained a result after a scope change")
+                exit(1)
+            }
+        }
+        let denied = DraftObserver(current: { nil }, read: { _ in fatalError("Unauthorized read") })
+        denied.start()
+        precondition(denied.scope == nil && denied.desktop == nil)
+
+        var content: NSAttributedString? = NSAttributedString(string: "Deadline")
+        let observer = DraftObserver(current: { selected }, read: { _ in content })
+        observer.start()
+        content = nil
+        observer.refresh()
+        precondition(observer.attachmentMissing == nil && observer.desktop == nil)
+        FileHandle.standardOutput.write(try JSONEncoder().encode(observer.desktop))
+    }
+}
