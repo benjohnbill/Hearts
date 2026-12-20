@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Hearts core 1.1.0",
+  "title": "Hearts core 1.2.0",
   "$defs": {
     "Id": {"type": "string", "pattern": "\\S"},
     "Revision": {"type": "integer", "minimum": 1},
@@ -25,7 +25,8 @@
         "required_extensions": {"$ref": "#/$defs/Ids", "maxItems": 0, "description": "No required extensions recognized in core v1. Ignore optional additions only."},
         "requester_id": {"$ref": "#/$defs/Id"}, "owner_id": {"$ref": "#/$defs/Id"},
         "agent_id": {"$ref": "#/$defs/Id"}, "roles": {"$ref": "#/$defs/Ids", "minItems": 1},
-        "device_session": {"$ref": "#/$defs/Id"}, "grant": {"$ref": "#/$defs/Grant"}
+        "device_session": {"$ref": "#/$defs/Id", "description": "Public device ID resolved from the session. Never a credential or authority."},
+        "grant": {"$ref": "#/$defs/Grant"}
       }
     },
     "Source": {
@@ -128,6 +129,19 @@
     "Stop": {
       "$ref": "#/$defs/Envelope", "required": ["task_id"],
       "properties": {"task_id": {"$ref": "#/$defs/Id"}}
+    },
+    "StopConfirmation": {
+      "type": "object", "required": ["scope", "recorded_at"],
+      "properties": {
+        "scope": {"type": "object", "required": ["task_id"], "properties": {"task_id": {"$ref": "#/$defs/Id"}}},
+        "recorded_at": {"$ref": "#/$defs/Time"}
+      },
+      "description": "Only after durable recording. The scope is the requested Task. A replay returns the original recording time."
+    },
+    "StopResponse": {
+      "$ref": "#/$defs/Receipt",
+      "properties": {"confirmation": {"$ref": "#/$defs/StopConfirmation"}},
+      "description": "Without a matching confirmation the stop is unconfirmed, regardless of HTTP status or outcome."
     },
     "Receipt": {
       "type": "object", "required": ["outcome"],
