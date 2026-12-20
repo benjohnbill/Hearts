@@ -4,7 +4,8 @@ import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from http.client import RemoteDisconnected
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
+from urllib.request import urlopen
 
 from tests.replay import replay, request
 
@@ -18,7 +19,7 @@ def denied(url, path, status, body=None):
         raise AssertionError(f'unexpected success: {path}')
 
 
-with replay() as run:
+with replay(witnessed=True) as run:
     item, = request(run.url, '/mail?fields=headers')['items']
     assert set(item) == {'source_ref', 'source_revision', 'headers'}
     run.control('scope', mail=['headers'])
@@ -206,31 +207,30 @@ request(url, '/changes', json.loads(body))
 
     run.control('reset')
     run.control('scope', write=True)
-    # Bind without listening: the real caller fails before any provider handler.
-    with socket.socket() as unavailable:
-        unavailable.bind(('127.0.0.1', 0))
-        endpoint = f'http://127.0.0.1:{unavailable.getsockname()[1]}'
-        failed = subprocess.run([sys.executable, '-B', '-c', """
-import json, os, sys
-from urllib.error import HTTPError, URLError
-from tests.replay import request
+    run.control('disconnect', stage='before_handler')
+    failed = subprocess.run([sys.executable, '-B', '-c', """
+import sys
+from http.client import RemoteDisconnected
+from urllib.error import HTTPError
+from urllib.request import urlopen
 for path in ('/dispatch', '/history', '/control'):
     try:
-        request(os.environ['HEARTS_DISPATCH'], path)
+        urlopen(sys.argv[1] + path, timeout=2)
     except HTTPError as exc:
         assert exc.code == 404
     else:
         raise AssertionError('caller can read observer')
 try:
-    request(sys.argv[1], '/changes', json.loads(sys.argv[2]))
-except URLError as exc:
-    assert isinstance(exc.reason, ConnectionRefusedError)
+    urlopen(sys.argv[1] + '/changes', sys.argv[2].encode(), timeout=2)
+except RemoteDisconnected:
+    pass
 else:
-    raise AssertionError('unexpected connection')
-""", endpoint, json.dumps(delivery)])
-        assert failed.returncode == 0
+    raise AssertionError('expected a transport interruption')
+""", run.url, json.dumps(delivery)])
+    assert failed.returncode == 0
     missed = run.control('observe')
-    assert missed['counts'] is None
+    assert missed['counts'] is None and missed['dispatch_coverage'] == 'gap'
+    assert missed['dispatches'] == 1
     assert missed['arrivals'] == [] and missed['effects'] == []
     assert request(run.url, '/calendar')['source_revision'] == 7
     print('Refused first hop: unobserved transmission is not evidence of zero attempts')
@@ -277,3 +277,41 @@ else:
     assert last['read_id'] == fresh['read_id'] and last['coverage'] == 'complete'
     assert last['items'] == [correction]
     print('Mail cursors bound to field set and grant generation; fresh read covers both pages')
+
+    run.control('reset')
+    malformed = {key: value for key, value in delivery.items() if key != 'attempt_id'}
+    denied(run.url, '/changes', 422, malformed)
+    incomplete = run.control('observe')
+    assert incomplete['receiver_counts'] is None and incomplete['counts'] is None
+    print('Malformed change reached receiver validation and invalidated observation coverage')
+
+    run.control('reset')
+    run.control('scope', write=True)
+    assert run.control('observe')['counts'] == [0, 0, 0]
+    with urlopen(run.url + '/changes', json.dumps(delivery).encode(), timeout=2) as response:
+        assert json.load(response) == {'revision': 8}
+    witnessed = run.control('observe')
+    assert witnessed['counts'] == [1, 1, 1] and witnessed['dispatch_coverage'] == 'complete'
+    print('Plain HTTP through witnessed transport: zero before, one independent effect after')
+
+# No instrumentation or Python replay client. Receiver evidence is not proof
+# that *all* transmissions were visible.
+with replay() as direct:
+    with socket.socket() as unavailable:
+        unavailable.bind(('127.0.0.1', 0))
+        try:
+            urlopen(f'http://127.0.0.1:{unavailable.getsockname()[1]}/changes',
+                    json.dumps(delivery).encode(), timeout=2)
+        except URLError as exc:
+            assert isinstance(exc.reason, ConnectionRefusedError)
+        else:
+            raise AssertionError('unexpected connection')
+    unseen = direct.control('observe')
+    assert unseen['counts'] is None and unseen['dispatch_coverage'] == 'unwitnessed'
+    direct.control('scope', write=True)
+    with urlopen(direct.url + '/changes', json.dumps(delivery).encode(), timeout=2) as response:
+        assert json.load(response) == {'revision': 8}
+    received = direct.control('observe')
+    assert received['receiver_counts'] == [1, 1, 1] and received['dispatch_coverage'] == 'unwitnessed'
+    assert received['effects'][0]['revision'] == 8
+    print('Plain HTTP: refused dispatch inconclusive; confirmed receiver observations preserved')

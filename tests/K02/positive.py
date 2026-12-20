@@ -6,7 +6,7 @@ from tests.receiver.client_api import ClientAPI
 from tests.replay import replay, request
 
 
-with replay() as run:
+with replay(witnessed=True) as run:
     context = request(run.url, '/context')
     assert context == {
         'now': '2027-01-11T10:10:00+09:00', 'time_zone': 'Asia/Seoul',
