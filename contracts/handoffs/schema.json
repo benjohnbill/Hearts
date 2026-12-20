@@ -163,7 +163,7 @@
           "properties": {
             "claims": {"items": {
               "$ref": "#/$defs/ClaimFields",
-              "properties": {"values": {"$ref": "#/$defs/MailValues"}}
+              "properties": {"values": {"anyOf": [{"$ref": "#/$defs/ReadValues"}, {"$ref": "#/$defs/MailValues"}]}}
             }},
             "observed_states": {"items": {
               "$ref": "#/$defs/StateFields",

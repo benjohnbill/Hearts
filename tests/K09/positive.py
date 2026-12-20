@@ -182,6 +182,16 @@ with Receiver(conditions.append) as api:
 # Exercise the same values after B applies two distinct reads. A correction
 # changes the Claim, not the Observed state or a guessed end time.
 source_reply = accepted['sourceReply']
+mixed = dict(source_reply, claims=accepted['H02Reply']['claims'])
+received = []
+with Receiver(received.append) as api:
+    send(api, 'H02Reply', json.dumps(mixed).encode(), 200)
+    send(api, 'H02Reply', handoffs.encode('H02Reply', mixed), 200)
+    assert len(received) == 2
+    for row in received:
+        assert row['applied_read_ids'] == ['m1', 'e1']
+        assert row['claims'][0]['values'] == {'start': '2027-01-12T16:00:00+09:00'}
+        assert row['observed_states'][0]['values'] == calendar['values']
 correction = dict(mail, source_ref='mail-3', source_revision=3, read_id='m2',
                   values=dict(mail['values'], body={'start': '2027-01-12T17:00:00+09:00', 'corrects': 'mail-2'}))
 for message in (mail, correction):

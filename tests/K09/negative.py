@@ -279,6 +279,11 @@ with Receiver(forwarded.append) as api:
     claim = source_reply['claims'][0]
     swapped = dict(claim, provenance=source_reply['target'])
     send(api, 'H02Reply', handoffs.encode('H02Reply', dict(source_reply, claims=[swapped])), 403)
+    legacy = accepted['H02Reply']['claims'][0]
+    forbidden = dict(legacy, provenance=dict(legacy['provenance'], source_ref='restricted-mail'))
+    send(api, 'H02Reply', handoffs.encode('H02Reply', dict(source_reply, claims=[forbidden])), 403)
+    malformed = dict(legacy, values={'start': {'body': 'marker'}})
+    send(api, 'H02Reply', json.dumps(dict(source_reply, claims=[malformed])).encode(), 422)
     assert not forwarded
 try:
     read_v1(handoffs.encode('H02Reply', source_reply))
