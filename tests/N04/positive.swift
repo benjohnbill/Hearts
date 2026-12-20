@@ -3,11 +3,12 @@ import AppKit
 @main
 struct Positive {
     @MainActor static func main() throws {
+        _ = NSApplication.shared
         let selected = DraftScope(window: "selected", account: "demo-personal", input: "draft")
         let view = NSTextView()
         view.string = "Synthetic deadline notice"
         var reads: [DraftScope] = []
-        let observer = DraftObserver(current: { selected }, read: { scope in
+        let observer = DraftObserver(destination: .control, current: { selected }, read: { scope in
             reads.append(scope)
             return scope == selected ? view.textStorage : nil
         })
@@ -20,6 +21,17 @@ struct Positive {
         observer.refresh()
         precondition(observer.attachmentMissing == false && observer.scope == selected)
         precondition(reads == [selected, selected])
+        let local = DraftObserver(current: { selected }, read: { _ in view.textStorage })
+        let panel = ObservationPanel(select: { ("Draft A", local) })
+        view.string = "Synthetic deadline notice"
+        panel.startButton.performClick(nil)
+        precondition(local.attachmentMissing == true && local.desktop == nil)
+        precondition(panel.status.stringValue.contains("첨부 파일이 없어요"))
+        precondition(panel.status.stringValue.contains("Draft A") && panel.stopButton.isEnabled)
+        panel.stopButton.performClick(nil)
+        local.refresh()
+        precondition(local.scope == nil && local.attachmentMissing == nil)
+        precondition(!panel.status.stringValue.contains("Draft A") && !panel.stopButton.isEnabled)
         FileHandle.standardOutput.write(payload)
     }
 }

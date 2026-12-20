@@ -39,6 +39,17 @@ struct Negative {
         content = nil
         observer.refresh()
         precondition(observer.attachmentMissing == nil && observer.desktop == nil)
+        var stillPermitted = true
+        let interrupted = DraftObserver(destination: .control, current: { stillPermitted ? selected : nil }, read: { _ in
+            stillPermitted = false
+            return NSAttributedString(string: "Read interrupted")
+        })
+        interrupted.start()
+        precondition(interrupted.attachmentMissing == nil && interrupted.desktop == nil)
+
+        let uncertain = DraftObserver(current: { selected }, read: { _ in NSAttributedString(string: "\u{fffc}") })
+        uncertain.start()
+        precondition(uncertain.attachmentMissing == nil)
         FileHandle.standardOutput.write(try JSONEncoder().encode(observer.desktop))
     }
 }
