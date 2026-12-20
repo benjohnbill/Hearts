@@ -49,7 +49,7 @@ def run(name, endpoint):
                     service.refresh(creds, current)
         print('initial read applied')
         assert input() == 'refresh'
-        clock('11:00')
+        clock('10:53' if name == 'delayed' else '11:00')
         if name == 'abandoned':
             result = CalendarEvidence(registry).evaluate(creds, current)
             assert result.status == 'gap' and result.reason == 'refresh_expired'
@@ -85,7 +85,19 @@ def run(name, endpoint):
             assert service.evaluate(creds, newer).status == 'mismatch'
             return
 
-        batch = service.refresh(creds, current)
+        if name == 'delayed':
+            # Reserve at 10:53 and let the worker start both reads at 11:00.
+            # Late collection cannot extend the round's 15-minute lifetime.
+            collect = service._collect
+
+            def resume(*args):
+                clock('11:00')
+                return collect(*args)
+
+            with patch.object(service, '_collect', resume):
+                batch = service.refresh(creds, current)
+        else:
+            batch = service.refresh(creds, current)
         if name.endswith('_failure'):
             assert batch.status == 'gap' and not batch.observations
             assert batch.reason == name.split('_')[0] + '_read_failed'
@@ -169,7 +181,8 @@ def run(name, endpoint):
             assert result.current_start == datetime.fromisoformat(start(14))
         assert result.announced_start == datetime.fromisoformat(start(16))
         assert set(result.applied_read_ids) == {'m1', 'e1'} and result.evidence_ids
-        assert result.valid_until == datetime.fromisoformat('2027-01-11T11:09:00+09:00')
+        minute = '08' if name == 'delayed' else '09'
+        assert result.valid_until == datetime.fromisoformat(f'2027-01-11T11:{minute}:00+09:00')
         assert calendar(e1)['outcome'] == 'duplicate'
         assert mail(m0)['outcome'] == 'duplicate'
         assert CalendarEvidence(registry).evaluate(creds, current).status == 'duplicate'

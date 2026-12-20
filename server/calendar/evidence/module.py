@@ -182,7 +182,7 @@ class CalendarEvidence:
                 return Batch(status, reason), None
             return Batch('duplicate', 'already_decided'), None
         records = []
-        deadline = min(a.until for a in access)
+        deadline = min(requested + PERIOD, *(a.until for a in access))
         for grant, source, read_id in zip(request.grants, access, reads, strict=True):
             saved = tx.connection.execute('''SELECT sealed, next_check FROM google_read_state
                 WHERE collection_id=%s AND processing_id=%s AND NOT deleted
