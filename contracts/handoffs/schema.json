@@ -2,14 +2,23 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Hearts handoffs 1.1.0",
   "$defs": {
+    "ReadValues": {
+      "type": "object",
+      "minProperties": 1,
+      "properties": {
+        "start": {"$ref": "../core/schema.json#/$defs/Time"},
+        "end": {"$ref": "../core/schema.json#/$defs/Time"},
+        "attachment_missing": {"type": "boolean"},
+        "body": {"type": "string"}
+      },
+      "additionalProperties": false,
+      "description": "Read and evidence values need an agreed field type as well as current source-specific permission."
+    },
     "H01": {
       "$ref": "#/$defs/Observation",
       "not": {"required": ["desktop"]},
       "description": "Every field in a completed read has a value at observed_at. Keys must match fields_read exactly and be allowed under the current grant. A change signal has no read values.",
-      "properties": {
-        "observed_at": {"$ref": "../core/schema.json#/$defs/Time"},
-        "values": {"type": "object", "minProperties": 1}
-      },
+      "properties": {"observed_at": {"$ref": "../core/schema.json#/$defs/Time"}, "values": {"$ref": "#/$defs/ReadValues"}},
       "if": {"properties": {"fields_read": {"minItems": 1}}},
       "then": {"required": ["observed_at", "values"]},
       "else": {"not": {"required": ["values"]}}
@@ -21,7 +30,7 @@
       "properties": {
         "read_id": {"$ref": "../core/schema.json#/$defs/Id"},
         "observed_at": {"$ref": "../core/schema.json#/$defs/Time"},
-        "values": {"type": "object", "minProperties": 1}
+        "values": {"$ref": "#/$defs/ReadValues"}
       }
     },
     "Claim": {
@@ -31,7 +40,7 @@
         "speaker": {"$ref": "../core/schema.json#/$defs/Id"},
         "kind": {"$ref": "../core/schema.json#/$defs/Id"},
         "provenance": {"$ref": "../core/schema.json#/$defs/Source"},
-        "values": {"type": "object", "minProperties": 1}
+        "values": {"$ref": "#/$defs/ReadValues"}
       }
     },
     "EvidenceQuery": {

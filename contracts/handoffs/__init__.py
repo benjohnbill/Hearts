@@ -81,12 +81,19 @@ def receive(kind: str, record: dict, *, session: str, authority: dict, now: date
         if any(name not in grant['allowed_fields'] for name in names):
             raise PermissionError('fields not permitted')
 
+    def read_fields(item, names):
+        source(item)
+        key = item['owner_id'], item['account_id'], item['source_ref']
+        permitted = authority.get('source_fields', {}).get(key)
+        if permitted is None or any(name not in permitted for name in names):
+            raise PermissionError('source fields not permitted')
+        fields(names)
+
     match kind:
         case 'H01' | 'DesktopObservation':
-            source(record)
+            read_fields(record, record['fields_read'])
             for item in record['correction_evidence']:
                 source(item)
-            fields(record['fields_read'])
             if record['consent_version'] != grant['consent_version']:
                 raise PermissionError('stale consent')
             if kind == 'DesktopObservation':
@@ -98,11 +105,9 @@ def receive(kind: str, record: dict, *, session: str, authority: dict, now: date
             source(record['target'])
             if kind == 'H02Reply':
                 for claim in record['claims']:
-                    source(claim['provenance'])
-                    fields(claim['values'])
+                    read_fields(claim['provenance'], claim['values'])
                 for state in record['observed_states']:
-                    source(state)
-                    fields(state['values'])
+                    read_fields(state, state['values'])
         case 'H05':
             for step in record['steps']:
                 source(step['target'])
@@ -111,16 +116,18 @@ def receive(kind: str, record: dict, *, session: str, authority: dict, now: date
                 args = step['arguments']
                 fields(args['fields'] if step['action'] == 'calendar.read' else args)
         case 'H08':
-            if 'restricted_proof' in record:
-                # D attests only the result. A marker or success response is not proof.
-                identity = tuple(record[k] for k in ('task_id', 'step_id', 'operation_key',
-                                                     'attempt_id', 'state_revision'))
-                attested = authority.get('restricted_verdicts', {}).get(identity)
-                if not attested or any(record[k] != attested[k] for k in ('expected_result', 'verified_at', 'verdict')):
-                    raise PermissionError('unconfirmed restricted verdict')
+            # The receiver resolves D's permitted findings for this revision, not
+            # the private proof. A sender cannot opt out by dropping the marker.
+            identity = tuple(record[k] for k in ('task_id', 'step_id', 'operation_key',
+                                                 'attempt_id', 'state_revision'))
+            attested = authority.get('result_disclosures', {}).get(identity)
+            findings = ('expected_result', 'verified_at', 'verdict', 'request_outcome',
+                        'actor_evidence', 'effect_count_evidence', 'unknown_reasons', 'remaining_steps')
+            if (not attested or any(k not in attested or record[k] != attested[k] for k in findings)
+                    or any(record.get(k) != attested.get(k) for k in ('restricted_proof', 'receipt_ref', 'observation'))):
+                raise PermissionError('unsupported or undisclosable result')
             if 'observation' in record:
-                source(record['observation'])
-                fields(record['observation']['values'])
+                read_fields(record['observation'], record['observation']['values'])
         case 'H09':
             if record['initiator_id'] != authority['requester_id']:
                 raise PermissionError('unauthenticated initiator')

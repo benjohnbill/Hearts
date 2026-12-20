@@ -187,4 +187,31 @@ with Receiver() as api:
         must_block('H01', invalid)
     assert not api.accepted
 
+forwarded = []
+with Receiver(forwarded.append) as api:
+    downgrade = dict(restricted, receipt_ref='not-disclosable')
+    del downgrade['restricted_proof']
+    for invalid in (downgrade, dict(restricted, request_outcome='applied'),
+                    dict(restricted, actor_evidence={'actor_id': 'career', 'evidence_id': 'unattested'}),
+                    dict(restricted, effect_count_evidence={'count': 1, 'evidence_id': 'unattested'}),
+                    dict(restricted, verdict='unmet'), dict(restricted, state_revision=4),
+                    dict(result, request_outcome='applied'),
+                    dict(result, effect_count_evidence={'count': 1, 'evidence_id': 'unattested'}),
+                    dict(result, actor_evidence={'actor_id': 'career', 'evidence_id': 'unattested'}),
+                    dict(result, verdict='unmet'), dict(result, receipt_ref='not-disclosable')):
+        send(api, 'H08', handoffs.encode('H08', invalid), 403)
+    assert not forwarded
+
+with Receiver(forwarded.append) as api:
+    for value in ({'body': 'marker'}, ['marker'], 'not-a-time', '2027-02-30T17:00:00+09:00'):
+        malformed = dict(event, values=dict(event['values'], start=value))
+        send(api, 'H01', json.dumps(malformed).encode(), 422)
+        must_block('H01', malformed)
+    reply = accepted['H02Reply']
+    state = dict(reply['observed_states'][0], values={'end': {'body': 'marker'}})
+    send(api, 'H02Reply', json.dumps(dict(reply, observed_states=[state])).encode(), 422)
+    for source_ref in ('unpermitted', 'mail-2'):
+        send(api, 'H01', handoffs.encode('H01', dict(event, source_ref=source_ref)), 403)
+    assert not forwarded
+
 print('Synthetic denials: scope', responses_checked[403], 'contract', responses_checked[422])

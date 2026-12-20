@@ -21,16 +21,45 @@ authority['grants'].extend([
     dict(authority['grants'][0], purpose='desktop_observation', channel='desktop',
          allowed_fields=['attachment_missing']),
 ])
+# Independent D-side findings visible to this audience. No receipt contents.
+verified = {
+    'verified_at': '2027-01-11T11:02:00+09:00', 'verdict': 'verified',
+    'request_outcome': 'unknown', 'actor_evidence': None, 'effect_count_evidence': None,
+    'unknown_reasons': {'actor': 'unattributed', 'effect_count': 'no_history', 'request_outcome': 'lost_response'},
+    'remaining_steps': [],
+}
+application = dict(verified, expected_result='current_application_received', restricted_proof='destination_verified')
 authority.update(
     purposes={'H01': ['compare'], 'H02': ['compare'], 'H02Reply': ['compare'],
               'H05': ['change'], 'H08': ['compare'], 'H09': ['compare'], 'H10': ['aggregate'],
               'DesktopObservation': ['desktop_observation'], 'Delivery': ['compare']},
     desktop={'window_id': 'selected', 'input_id': 'draft', 'account_id': 'demo-personal'},
     delivery_session='phone-1', destinations=['control'],
-    restricted_verdicts={('application', 'submit', 'submit-once', 'submission-1', 2): {
-        'expected_result': 'current_application_received', 'verified_at': '2027-01-11T11:02:00+09:00',
-        'verdict': 'verified',
-    }},
+    source_fields={
+        ('demo-user', 'demo-personal', 'demo-calendar/cal-42'): ['start', 'end'],
+        ('demo-user', 'demo-personal', 'mail-2'): ['start'],
+        ('demo-user', 'demo-personal', 'draft-1'): ['attachment_missing'],
+    },
+    result_disclosures={
+        ('application', 'submit', 'submit-once', 'submission-1', 2): application,
+        ('application', 'submit', 'submit-once', 'submission-1', 3): dict(
+            application, request_outcome='applied', unknown_reasons={},
+            actor_evidence={'actor_id': 'career', 'evidence_id': 'execution-event'},
+            effect_count_evidence={'count': 1, 'evidence_id': 'history-event'}),
+        ('work-42', 'move', 'move-42', 't2', 9): dict(
+            verified, expected_result='updated_state', observation={
+                'owner_id': 'demo-user', 'account_id': 'demo-personal',
+                'source_ref': 'demo-calendar/cal-42', 'source_revision': 8,
+                'observed_at': '2027-01-11T11:02:00+09:00', 'read_id': 'e2',
+                'values': {'start': '2027-01-12T16:00:00+09:00', 'end': '2027-01-12T17:00:00+09:00'},
+            }),
+        ('work-42', 'move', 'move-42', None, 1): {
+            'expected_result': 'updated_state', 'verified_at': None, 'verdict': 'unknown',
+            'request_outcome': 'not_started', 'actor_evidence': None, 'effect_count_evidence': None,
+            'remaining_steps': ['move'],
+            'unknown_reasons': {'actor': 'no_history', 'effect_count': 'no_history', 'verdict': 'no_observation'},
+        },
+    },
     grant_changes={'source-read': {
         'subject': {'source_ref': 'demo-calendar/cal-42', 'source_revision': 7,
                     'owner_id': 'demo-user', 'account_id': 'demo-personal'},

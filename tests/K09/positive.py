@@ -119,4 +119,23 @@ with Receiver(received.append) as api:
     assert actual['values'] == examples['H03']['change']['before']
     assert actual['observed_at'] == '2027-01-11T11:01:00+09:00' and actual['read_id'] == 'e1'
 
+# D can independently establish all four findings on a later revision.
+supported = dict(accepted['restrictedResult'], state_revision=3, request_outcome='applied',
+                 actor_evidence={'actor_id': 'career', 'evidence_id': 'execution-event'},
+                 effect_count_evidence={'count': 1, 'evidence_id': 'history-event'}, unknown_reasons={})
+findings = []
+with Receiver(findings.append) as api:
+    send(api, 'H08', handoffs.encode('H08', supported), 200)
+    final, = findings
+    assert (final['request_outcome'], final['actor_evidence']['actor_id'],
+            final['effect_count_evidence']['count']) == ('applied', 'career', 1)
+    assert 'receipt_ref' not in final
+
+# A partial read carries exactly the permitted, typed fields that were read.
+projected = []
+with Receiver(projected.append) as api:
+    partial = dict(accepted['H01'], fields_read=['start'], values={'start': '2027-01-12T17:00:00+09:00'})
+    send(api, 'H01', handoffs.encode('H01', partial), 200)
+    assert projected[0]['values'] == {'start': '2027-01-12T17:00:00+09:00'}
+
 print('Synthetic handoffs received:', responses_checked[200], 'routes:', len(routes))
