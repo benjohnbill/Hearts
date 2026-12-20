@@ -70,6 +70,8 @@ runs:
           > "$RUNNER_TEMP/runner-requirements.txt"
         python3 -m pip install -q --no-deps --only-binary=:all: --require-hashes \
           -r "$RUNNER_TEMP/runner-requirements.txt"
+        # The case scripts import the contract validators, as in the N04 workflow.
+        python3 -m pip install -q -r contracts/core/requirements.txt
         command -v strace >/dev/null || {
           sudo apt-get update -q
           sudo apt-get install -y -q --no-install-recommends strace
