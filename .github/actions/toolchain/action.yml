@@ -45,6 +45,9 @@ runs:
           c019c608ba2bb009dd673f3230e4d743f36a78d36166c6c2444c05d0aa9ff0d9
         fetch https://github.com/docker/compose/releases/download/v5.8.1/docker-compose-linux-x86_64 compose \
           cf2713394ca63900da5d00e0be12045634cea93a504e1ab2f2ae24eed7f2d359
+        # C00 passed on Chrome 156.0.8078.47; the hosted image ships a newer Chrome.
+        fetch https://storage.googleapis.com/chrome-for-testing-public/156.0.8078.47/linux64/chrome-linux64.zip chrome.zip \
+          e6c94490f0b6b337225aeb2d2a5034858516b7017356980ba94f5176d8774a50
         dpkg -s zlib1g-dev >/dev/null 2>&1 || {
           sudo apt-get update -q
           sudo apt-get install -y -q --no-install-recommends zlib1g-dev
@@ -57,6 +60,7 @@ runs:
         tar -xzf docker.tgz docker/docker
         install -m 0755 docker/docker "$prefix/bin/docker"
         install -m 0755 compose "$prefix/cli-plugins/docker-compose"
+        unzip -q chrome.zip -d "$prefix"
     - name: Put pinned tools first on PATH
       shell: bash
       run: |
@@ -66,6 +70,9 @@ runs:
         # run.py links this exact path into the private HOME of each case.
         mkdir -p "$HOME/.docker/cli-plugins"
         ln -sf "$prefix/cli-plugins/docker-compose" "$HOME/.docker/cli-plugins/docker-compose"
+        # Playwright's 'chrome' channel launches /opt/google/chrome/chrome.
+        sudo rm -rf /opt/google/chrome
+        sudo ln -s "$prefix/chrome-linux64" /opt/google/chrome
         printf '%s\n' 'pyyaml==6.0.3 --hash=sha256:c458b6d084f9b935061bc36216e8a69a7e293a2f1e68bf956dcd9e6cbcd143f5' \
           > "$RUNNER_TEMP/runner-requirements.txt"
         python3 -m pip install -q --no-deps --only-binary=:all: --require-hashes \
@@ -90,5 +97,5 @@ runs:
         git --version
         docker --version
         echo "compose $(docker compose version --short)"
-        google-chrome --version
+        /opt/google/chrome/chrome --version
         fc-list :lang=ko family | sort -u | head -3
