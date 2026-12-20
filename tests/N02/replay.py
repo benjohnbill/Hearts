@@ -1,4 +1,5 @@
 import json
+from uuid import uuid4
 from threading import Event
 
 from urllib.request import Request, urlopen
@@ -90,6 +91,75 @@ def precision():
             find('16:00:45.123457')
             assert all(r.method == 'GET' for r in api.requests)
     print('Android: exact second and fractional times, material reread change sent no approval')
+
+
+def status_only():
+    with ClientAPI(now, authority) as api:
+        api.publish(examples['H07'])
+        with phone(api, task=True, proposal=False):
+            nodes = screen()
+            assert any('작업 상태' in n['text'] for n in nodes), 'no task-only entry'
+            find('결과 확인 중', '요청 전송')
+            assert [(r.path, r.status) for r in api.requests] == [
+                (step, 200), (step + '/history', 200), (step + '/approval', 404)]
+    print('Android: progress without a Proposal, two status reads, no fabricated approval')
+
+
+def bound_session(*, mismatch):
+    value = uuid4().hex
+    device = 'web-1' if mismatch else 'phone-1'
+    with ClientAPI(now, authority, credentials={value: device}) as api:
+        api.publish(examples['H07'])
+        with phone(api, task=True, proposal=False, transport=value):
+            find('작업 상태')
+            assert api.requests and api.requests[0].status == 200, 'transport did not select a valid device'
+            if mismatch:
+                find('기록이 일치하지 않아요')
+                assert not any('작업 중지' in n['text'] for n in screen())
+                assert all(r.method == 'GET' for r in api.requests)
+            else:
+                find('요청 전송', '결과 확인 중')
+                tap('작업 중지')
+                find('아직 확인되지 않았어요')
+                assert [(r.path, r.status) for r in api.requests if r.method == 'POST'] == [
+                    ('/v1/tasks/work-42/stop', 200)]
+    print('Android: distinct transport and public ID;', 'mismatch blocked' if mismatch else 'intake only')
+
+
+class StopWire(Loopback):
+    """K01 owns intake. Exercise the optional published confirmation on its response."""
+    def __init__(self, api, response):
+        self.api = api
+        self.response = response
+
+    def receive(self, method, path, session, body):
+        status, result = self.api.receive(method, path, session, body)
+        if method == 'POST' and status == 200 and path == '/v1/tasks/work-42/stop':
+            result = self.response
+        return status, result
+
+
+def confirmation(*, valid):
+    examples_stop = json.loads((core / 'stop.json').read_text())
+    recorded = examples_stop['recorded']['confirmation']
+    responses = [examples_stop['recorded'], examples_stop['replay']] if valid else [
+        dict(examples_stop['recorded'], confirmation=dict(recorded, scope={'task_id': 'other'})),
+        dict(examples_stop['replay'], confirmation=dict(recorded, recorded_at='2027-02-29T12:00:00Z'))]
+    for response in responses:
+        with ClientAPI(now, authority) as api, StopWire(api, response) as wire:
+            api.publish(examples['H07'])
+            with phone(wire, task=True, proposal=False):
+                tap('작업 중지')
+                nodes = screen()
+                text = ' '.join(n['text'] for n in nodes)
+                assert ('중지 요청이 기록됐어요' in text) == valid
+                if valid:
+                    assert recorded['recorded_at'] in text
+                else:
+                    assert '기록 여부를 확인할 수 없어요' in text
+                assert [(r.path, r.status) for r in api.requests if r.method == 'POST'] == [
+                    ('/v1/tasks/work-42/stop', 200)]
+    print('Android: Stop confirmation;', 'recorded and duplicate' if valid else 'wrong task and invalid time rejected')
 
 
 def progress():

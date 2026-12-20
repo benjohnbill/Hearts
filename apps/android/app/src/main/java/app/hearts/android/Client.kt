@@ -6,6 +6,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -61,22 +62,31 @@ internal class StepHistory : ViewModel() {
     var applied: JSONObject? = null
 }
 
-internal class Client(private val endpoint: String, private val session: String, val proposal: String,
+internal class Client(private val port: Int, private val session: String, val proposal: String?,
                       val task: String?, val step: String?, private val history: StepHistory,
-                      private val now: () -> OffsetDateTime) {
-    private val card = "proposals/${Uri.encode(proposal)}"
+                      binding: File, private val now: () -> OffsetDateTime) {
+    // The original K01 demo uses the public ID. A provisioned debug session uses
+    // a separate synthetic transport value bound to this loopback port and ID.
+    private val transport by lazy {
+        if (!binding.exists()) session else {
+            val config = JSONObject(binding.readText())
+            require(config.getInt("port") == port && config.getString("device_session") == session)
+            config.getString("transport")
+        }
+    }
+    private val card get() = "proposals/${Uri.encode(requireNotNull(proposal))}"
 
     private class Rejected(val code: Int) : IOException()
 
     private suspend fun request(path: String, body: JSONObject? = null) = withContext(Dispatchers.IO) {
-        val connection = URL("$endpoint/v1/$path").openConnection() as HttpURLConnection
+        val connection = URL("http://127.0.0.1:$port/v1/$path").openConnection() as HttpURLConnection
         try {
             connection.apply {
                 connectTimeout = 4000
                 readTimeout = 4000
                 instanceFollowRedirects = false
                 useCaches = false
-                setRequestProperty("X-Device-Session", session)
+                setRequestProperty("X-Device-Session", transport)
             }
             if (body != null) {
                 val data = body.toString().toByteArray()
@@ -134,10 +144,17 @@ internal class Client(private val endpoint: String, private val session: String,
         return stepRecord(JSONObject(raw), "H06")
     }
 
-    suspend fun stop(progress: JSONObject) {
+    suspend fun stop(progress: JSONObject): String? {
         val body = JSONObject(progress, envelope).put("task_id", task)
         val receipt = JSONObject(request("$taskPath/stop", body))
         require(receipt.getString("outcome") in listOf("received", "duplicate"))
+        if (!receipt.has("confirmation")) return null
+        val confirmation = receipt.getJSONObject("confirmation")
+        require(confirmation.getJSONObject("scope").get("task_id") == task)
+        val time = confirmation.getString("recorded_at")
+        require(time.matches(Regex("""\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)""")))
+        OffsetDateTime.parse(time)
+        return time
     }
 
     suspend fun current(): Proposal {

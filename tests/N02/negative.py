@@ -1,6 +1,6 @@
 from android import ClientAPI, authority, examples, find, install, now, phone, screen, shell, tap
 
-from replay import late_progress, precision, unknown
+from replay import bound_session, confirmation, late_progress, precision, unknown
 
 install()
 with ClientAPI(now, authority) as api:
@@ -46,3 +46,5 @@ print('Android: 1 end correction, 1 explicit replacement approval, zero stale re
 unknown()
 late_progress()
 precision()
+bound_session(mismatch=True)
+confirmation(valid=False)

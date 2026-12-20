@@ -12,6 +12,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.io.IOException
+import java.time.format.DateTimeParseException
 import org.json.JSONException
 
 @Composable
@@ -44,11 +45,14 @@ internal fun Progress(client: Client, visit: Int) {
                     pending = true
                     scope.launch {
                         try {
-                            client.stop(state)
-                            stopNotice = "중지 요청을 보냈어요. 실제 중지 여부는 아직 확인되지 않았어요."
+                            val recordedAt = client.stop(state)
+                            stopNotice = if (recordedAt == null)
+                                "중지 요청을 보냈어요. 실제 중지 여부는 아직 확인되지 않았어요."
+                            else "중지 요청이 기록됐어요. 기록 시각 $recordedAt"
                         } catch (_: IOException) { error = "중지 접수 여부를 확인할 수 없어요." }
-                        catch (_: JSONException) { error = "중지 응답을 확인할 수 없어요." }
-                        catch (_: IllegalArgumentException) { error = "중지 응답을 확인할 수 없어요." }
+                        catch (_: JSONException) { error = "중지 요청의 기록 여부를 확인할 수 없어요." }
+                        catch (_: IllegalArgumentException) { error = "중지 요청의 기록 여부를 확인할 수 없어요." }
+                        catch (_: DateTimeParseException) { error = "중지 요청의 기록 여부를 확인할 수 없어요." }
                         pending = false
                     }
                 }

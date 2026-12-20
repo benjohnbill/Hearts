@@ -26,8 +26,9 @@ now = datetime.fromisoformat(os.environ['HEARTS_NOW']) + timedelta(minutes=51)
 package = 'app.hearts.android'
 
 
-def adb(*args):
-    return subprocess.check_output(['adb', '-P', '15037', '-s', 'emulator-5580', *args], timeout=30)
+def adb(*args, data=None):
+    return subprocess.check_output(['adb', '-P', '15037', '-s', 'emulator-5580', *args],
+                                   input=data, timeout=30)
 
 
 def shell(*args):
@@ -57,13 +58,18 @@ def install():
 
 
 @contextmanager
-def phone(api, *, task=False):
+def phone(api, *, task=False, proposal=True, transport=None):
     port = api.url.split(':')[-1]
     adb('reverse', 'tcp:' + port, 'tcp:' + port)
     try:
         assert shell('pm', 'clear', package) == 'Success'
+        if transport is not None:
+            binding = json.dumps(dict(port=int(port), device_session='phone-1', transport=transport))
+            adb('shell', 'run-as', package, 'sh', '-c', "'mkdir -p files && cat > files/synthetic-session.json'",
+                data=binding.encode())
         shell('am', 'start', '-W', '-n', package + '/.MainActivity', '--ei', 'port', port,
-              '--es', 'session', 'phone-1', '--es', 'proposal', 'p42', '--es', 'now', now.isoformat(),
+              '--es', 'session', 'phone-1', '--es', 'now', now.isoformat(),
+              *(['--es', 'proposal', 'p42'] if proposal else []),
               *(['--es', 'task', 'work-42', '--es', 'step', 'move'] if task else []))
         yield
     finally:

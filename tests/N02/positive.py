@@ -1,6 +1,6 @@
 from android import ClientAPI, authority, examples, find, install, now, phone, screen, tap
 
-from replay import metadata, progress
+from replay import bound_session, confirmation, metadata, progress, status_only
 
 install()
 with ClientAPI(now, authority) as api:
@@ -26,3 +26,6 @@ with ClientAPI(now, authority) as api:
 print('Android: view 0 responses, explicit approval 1 matching K01 receipt')
 progress()
 metadata()
+status_only()
+bound_session(mismatch=False)
+confirmation(valid=True)

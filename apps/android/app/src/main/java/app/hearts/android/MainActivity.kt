@@ -41,10 +41,12 @@ class MainActivity : ComponentActivity() {
         val port = intent.getIntExtra("port", 0)
         val session = intent.getStringExtra("session")
         val proposal = intent.getStringExtra("proposal")
+        val task = intent.getStringExtra("task")
+        val step = intent.getStringExtra("step")
         // K01 provisions synthetic sessions. Never accept a server URL or a live credential from a link.
-        val client = if (BuildConfig.DEBUG && port in 1..65535 && session != null && proposal != null)
-            Client("http://127.0.0.1:$port", session, proposal,
-                intent.getStringExtra("task"), intent.getStringExtra("step"), history) {
+        val client = if (BuildConfig.DEBUG && port in 1..65535 && session != null &&
+            (proposal != null || task != null && step != null))
+            Client(port, session, proposal, task, step, history, filesDir.resolve("synthetic-session.json")) {
                 intent.getStringExtra("now")?.let { OffsetDateTime.parse(it) } ?: OffsetDateTime.now()
             } else null
         setContent {
@@ -58,7 +60,7 @@ class MainActivity : ComponentActivity() {
                         if (client == null) Title("연결된 세션이 없어요") else {
                             Text("Hearts · 합성 예시", Modifier.padding(top = 8.dp),
                                 style = MaterialTheme.typography.labelLarge, color = colors.primary)
-                            Decisions(client, visit)
+                            if (proposal == null) Progress(client, visit) else Decisions(client, visit)
                         }
                     }
                 }
