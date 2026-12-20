@@ -27,13 +27,19 @@ with ClientAPI(now, authority) as api:
         assert decision == (('p42', 2), 'edit', 'displayed_change')
         assert correction == {'end': '2027-01-13T00:30:00+09:00'}
         assert [r.status for r in api.requests if r.method == 'POST'] == [200]
+        tap('목록으로')
+        find('결정할 일', '수정 요청을 보냈어요')
+        assert (api.requests[-1].method, api.requests[-1].status) == ('GET', 409)
+        nodes = screen()
+        assert not any('변경안 승인' in n['text'] for n in nodes)
+        assert any('다시 확인' in n['text'] for n in nodes), 'receipt hid refresh after 409'
         corrected = examples['corrected']
         complete = dict(corrected['change'], after=dict(corrected['change']['after'], **correction))
         api.publish(dict(corrected, proposal_revision=3, change=complete, questions=[],
                          status='결정 대기', missing_permissions=[], grant=authority['grants'][1]))
-        tap('목록으로')
-        find('결정할 일')
-        assert any('일정 시간 변경' in node['text'] for node in screen()), 'replacement not listed'
+        tap('다시 확인')
+        find('일정 시간 변경')
+        assert (api.requests[-1].method, api.requests[-1].status) == ('GET', 200)
         tap('일정 시간 변경')
         find('17:00', '2027.01.13 00:30', '변경안 승인', scroll=True)
         assert len(api.responses) == 1
@@ -42,7 +48,7 @@ with ClientAPI(now, authority) as api:
         assert [receipt[0] for receipt in api.responses.values()] == [
             (('p42', 2), 'edit', 'displayed_change'), (('p42', 3), 'approve', 'displayed_change')]
         assert [r.status for r in api.requests if r.method == 'POST'] == [200, 200]
-print('Android: 1 end correction, 1 explicit replacement approval, zero stale responses')
+print('Android: 1 end correction, 409 then explicit refresh, 1 replacement approval, zero stale responses')
 unknown()
 late_progress()
 precision()

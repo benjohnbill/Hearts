@@ -119,11 +119,10 @@ private fun Decisions(client: Client, visit: Int) {
     if (detail) TextButton(onClick = { detail = false }) { Text("목록으로") }
     else Title("결정할 일")
     val item = proposal
-    if (receipt != null && (item == null || item.record.getLong("proposal_revision") <= answered)) {
-        Text(receipt!!,
-            Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-    } else if (error != null) {
-        Text(error!!)
+    val awaitingUpdate = receipt != null && (item == null || item.record.getLong("proposal_revision") <= answered)
+    if (awaitingUpdate || error != null) {
+        if (awaitingUpdate) Text(receipt!!, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        else Text(error!!)
         OutlinedButton(onClick = { refresh++ }) { Text("다시 확인") }
     } else if (item == null) {
         LinearProgressIndicator(Modifier.fillMaxWidth())

@@ -121,9 +121,17 @@ def bound_session(*, mismatch):
                 find('요청 전송', '결과 확인 중')
                 tap('작업 중지')
                 find('아직 확인되지 않았어요')
+                shell('input', 'keyevent', 'KEYCODE_HOME')
+                shell('am', 'start', '-W', '--activity-reorder-to-front', '-n', package + '/.MainActivity')
+                find('결과 확인 중', '아직 확인되지 않았어요')
+                assert sum(r.path == step + '/history' for r in api.requests) >= 2
+                assert any('작업 중지' in n['text'] for n in screen()), 'intake hid explicit Stop retry'
+                assert [r.status for r in api.requests if r.method == 'POST'] == [200]
+                tap('작업 중지')
+                find('아직 확인되지 않았어요')
                 assert [(r.path, r.status) for r in api.requests if r.method == 'POST'] == [
-                    ('/v1/tasks/work-42/stop', 200)]
-    print('Android: distinct transport and public ID;', 'mismatch blocked' if mismatch else 'intake only')
+                    ('/v1/tasks/work-42/stop', 200)] * 2
+    print('Android: distinct transport and public ID;', 'mismatch blocked' if mismatch else 'intake, one explicit retry, no replay')
 
 
 class StopWire(Loopback):
@@ -155,6 +163,7 @@ def confirmation(*, valid):
                 assert ('중지 요청이 기록됐어요' in text) == valid
                 if valid:
                     assert recorded['recorded_at'] in text
+                    assert '작업 중지' not in text
                 else:
                     assert '기록 여부를 확인할 수 없어요' in text
                 assert [(r.path, r.status) for r in api.requests if r.method == 'POST'] == [
