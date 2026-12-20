@@ -43,7 +43,8 @@ struct Positive {
             print("Discovery read the draft before confirmation")
             exit(1)
         }
-        panel.startButton.performClick(nil)
+        precondition(panel.confirmButton.isEnabled && local.scope == nil)
+        panel.confirmButton.performClick(nil)
         while !panel.status.stringValue.contains("첨부 파일이 없어요") {
             precondition(Date() < deadline)
             RunLoop.main.run(until: Date().addingTimeInterval(0.01))

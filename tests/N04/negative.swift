@@ -103,7 +103,7 @@ struct Negative {
             precondition(Date() < deadline)
             RunLoop.main.run(until: Date().addingTimeInterval(0.01))
         }
-        panel.startButton.performClick(nil)
+        panel.confirmButton.performClick(nil)
         while stalled.wait(timeout: .now()) != .success {
             precondition(Date() < deadline)
             RunLoop.main.run(until: Date().addingTimeInterval(0.01))
@@ -114,6 +114,28 @@ struct Negative {
         precondition(returned.wait(timeout: .now() + 3) == .success)
         RunLoop.main.run(until: Date().addingTimeInterval(0.1))
         precondition(slow.attachmentMissing == nil && panel.status.stringValue == "관찰 중지됨")
+
+        let switched = DispatchSemaphore(value: 0)
+        let pinned = TextEdit.draft(scope: selected, document: { "file:///synthetic/pinned.rtf" }, current: {
+            if switched.wait(timeout: .now()) == .success {
+                return DraftScope(window: "other", account: selected.account, input: selected.input)
+            }
+            return selected
+        }, read: { _ in fatalError("Read after switching targets before confirmation") })!
+        let pending = ObservationPanel(select: { ("Pinned A · 본문", pinned) })
+        pending.startButton.performClick(nil)
+        let until = Date().addingTimeInterval(3)
+        while !pending.confirmButton.isEnabled {
+            precondition(Date() < until)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        }
+        switched.signal()
+        pending.confirmButton.performClick(nil)
+        while pending.stopButton.isEnabled {
+            precondition(Date() < until)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        }
+        precondition(pinned.scope == nil && pinned.attachmentMissing == nil)
         FileHandle.standardOutput.write(try JSONEncoder().encode(observer.desktop))
     }
 }

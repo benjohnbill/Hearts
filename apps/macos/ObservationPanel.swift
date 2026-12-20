@@ -3,7 +3,8 @@ import AppKit
 @MainActor
 final class ObservationPanel: NSPanel {
     let status = NSTextField(wrappingLabelWithString: "관찰 중지됨")
-    let startButton = NSButton(title: "이 초안의 필수 첨부 확인 시작", target: nil, action: nil)
+    let startButton = NSButton(title: "문서 선택", target: nil, action: nil)
+    let confirmButton = NSButton(title: "이 문서 관찰 시작", target: nil, action: nil)
     let stopButton = NSButton(title: "관찰 중지", target: nil, action: nil)
     private let select: () -> (String, DraftObserver)?
     private var selection: (String, DraftObserver)?
@@ -22,11 +23,14 @@ final class ObservationPanel: NSPanel {
             "텍스트 편집기에서 저장한 RTF 또는 RTFD 초안의 본문을 선택하세요. 이 Mac에서 첨부 유무만 확인합니다. 파일 추가와 제출은 직접 해 주세요.")
         startButton.target = self
         startButton.action = #selector(start)
+        confirmButton.target = self
+        confirmButton.action = #selector(confirm)
+        confirmButton.isEnabled = false
         stopButton.target = self
         stopButton.action = #selector(stop)
         stopButton.isEnabled = false
         stopButton.keyEquivalent = "\u{1b}"
-        let buttons = NSStackView(views: [startButton, stopButton])
+        let buttons = NSStackView(views: [startButton, confirmButton, stopButton])
         let stack = NSStackView(views: [instructions, status, buttons])
         stack.orientation = .vertical
         stack.alignment = .leading
@@ -47,7 +51,22 @@ final class ObservationPanel: NSPanel {
                 await self?.unavailable()
                 return
             }
-            guard await self?.begin(chosen) == true else { return }
+            await self?.present(chosen)
+        }
+    }
+
+    private func present(_ chosen: (String, DraftObserver)) {
+        guard !Task.isCancelled else { return }
+        selection = chosen
+        status.stringValue = "관찰 전 · \(chosen.0)\n이 문서에서 첨부 여부를 확인할까요?"
+        confirmButton.isEnabled = true
+    }
+
+    @objc private func confirm() {
+        guard let chosen = selection, confirmButton.isEnabled else { return }
+        confirmButton.isEnabled = false
+        status.stringValue = "관찰 중 · \(chosen.0)"
+        worker = Task.detached(priority: .userInitiated) { [weak self] in
             chosen.1.start()
             while !Task.isCancelled {
                 await self?.render()
@@ -56,13 +75,6 @@ final class ObservationPanel: NSPanel {
                 chosen.1.refresh()
             }
         }
-    }
-
-    private func begin(_ chosen: (String, DraftObserver)) -> Bool {
-        guard !Task.isCancelled else { return false }
-        selection = chosen
-        status.stringValue = "관찰 중 · \(chosen.0)"
-        return true
     }
 
     private func unavailable() {
@@ -77,6 +89,7 @@ final class ObservationPanel: NSPanel {
         selection?.1.stop()
         selection = nil
         status.stringValue = "관찰 중지됨"
+        confirmButton.isEnabled = false
         stopButton.isEnabled = false
         startButton.isEnabled = true
     }
