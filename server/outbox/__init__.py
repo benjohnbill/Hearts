@@ -11,7 +11,9 @@ Outcome = Literal['accepted', 'confirmed_failure', 'unknown']
 
 class PushTransport(Protocol):
     def send(self, device: str, wake: dict) -> Outcome: ...
-    def withdraw(self, device: str, wake: dict) -> None: ...
+    def withdraw(self, device: str, wake: dict) -> Literal['suppressed'] | None:
+        """Return suppressed only if no visible alert remains and no late display is possible."""
+        ...
 
 
 def _identity(tx, record):
@@ -65,7 +67,7 @@ class Outbox:
         return [key for key, in rows]
 
     def pending_withdrawals(self, tx: Transaction):
-        """D04 replays only the idempotent removal until acknowledged."""
+        """D04 replays only the idempotent removal until suppression is terminal."""
         rows = tx.connection.execute('''
             SELECT delivery_id FROM prevention.delivery
             WHERE withdrawn AND outcome IS NOT NULL AND NOT removed ORDER BY delivery_id
@@ -119,10 +121,9 @@ class Outbox:
         name, device, reference, outcome, in_flight, removed = row
         if outcome is None or removed:
             return
-        self.registry.push_transports[name].withdraw(device, {'reference': reference})
-        # An unknown send may still be forwarded after this acknowledgement.
-        # Suppression is permanent; repeat only the idempotent withdrawal.
-        if not in_flight and outcome != 'unknown':
+        result = self.registry.push_transports[name].withdraw(device, {'reference': reference})
+        # Neither transport acceptance nor a removal acknowledgement rules out late display.
+        if not in_flight and (outcome == 'confirmed_failure' or result == 'suppressed'):
             with self.registry.database.transaction(scope) as tx:
                 tx.connection.execute('UPDATE prevention.delivery SET removed = true WHERE delivery_id = %s',
                                       (delivery_id,))

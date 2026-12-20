@@ -14,18 +14,22 @@ class Phone(Loopback):
     def __init__(self):
         self.received = []
         self.visible = set()
+        self.suppressed = set()
         self.outcome = 'accepted'
 
     def receive(self, method, path, session, body):
         _, action, device = path.split('/')
+        target = device, body['reference']
         if action == 'send':
             self.received.append((device, body))
-            if self.outcome != 'confirmed_failure':
-                self.visible.add((device, body['reference']))
+            if self.outcome != 'confirmed_failure' and target not in self.suppressed:
+                self.visible.add(target)
             return 200, {'outcome': self.outcome}
         if action == 'withdraw':
-            self.visible.discard((device, body['reference']))
-            return 200, {}
+            if target in self.visible:
+                self.visible.remove(target)
+                self.suppressed.add(target)
+            return 200, {'outcome': 'suppressed'} if target in self.suppressed else {}
         return 404, {}
 
     def send(self, device, wake):
@@ -35,7 +39,7 @@ class Phone(Loopback):
         return result
 
     def withdraw(self, device, wake):
-        request(self.url, '/withdraw/' + device, wake)
+        return request(self.url, '/withdraw/' + device, wake)[1].get('outcome')
 
 
 class DeliveryCase(TestCase):
@@ -193,7 +197,7 @@ registry.outbox.withdraw(SCOPE, sys.argv[1])
             def withdraw(self, device, wake):
                 if release.is_set():
                     raise ConnectionError('transport lost before compensating removal')
-                super().withdraw(device, wake)
+                return super().withdraw(device, wake)
 
         peer = self.enterContext(Late())
         self.registry.push_transports['phone'] = peer
@@ -241,24 +245,34 @@ registry.outbox.withdraw(SCOPE, sys.argv[1])
         self.assertFalse(peer.visible)
 
     def test_unknown_removal_survives_late_forwarding(self):
+        self.late_forwarding('unknown')
+
+    def test_accepted_wake_can_arrive_after_removal_and_restart(self):
+        self.late_forwarding('accepted')
+
+    def late_forwarding(self, outcome):
         class Deferred(Phone):
             def send(self, device, wake):
                 self.forward = lambda: Phone.send(self, device, wake)
-                raise TimeoutError
+                if outcome == 'unknown':
+                    raise TimeoutError
+                return 'accepted'
 
         peer = self.enterContext(Deferred())
         self.registry.push_transports['phone'] = peer
         self.enqueue(self.record)
-        self.assertEqual(self.box.send(SCOPE, self.key), 'unknown')
+        self.assertEqual(self.box.send(SCOPE, self.key), outcome)
         self.box.withdraw(SCOPE, self.key)
         self.assertFalse(peer.visible)
-        peer.forward()
-        self.assertTrue(peer.visible)
         restarted = discover()
         restarted.push_transports['phone'] = peer
+        peer.forward()
+        self.assertTrue(peer.visible)
         with restarted.database.transaction(SCOPE) as tx:
             self.assertIn(self.key, restarted.outbox.pending_withdrawals(tx))
         restarted.outbox.withdraw(SCOPE, self.key)
+        with restarted.database.transaction(SCOPE) as tx:
+            self.assertNotIn(self.key, restarted.outbox.pending_withdrawals(tx))
         self.assertFalse(peer.visible)
         self.assertEqual(len(peer.received), 1)
         with self.assertRaises(PermissionError):

@@ -21,6 +21,32 @@ def approval(tx, task_id, operation_key, *, decision='first', at=NOW, revision=7
 
 
 class Application(TestCase):
+    def test_application_cannot_copy_the_original_binding(self):
+        import psycopg
+
+        db = discover().database
+        with db.transaction(SCOPE) as tx:
+            gates.bind(tx, 'owned-task', 'owned-operation')
+            gates.dispatch(tx, approval(tx, 'owned-task', 'owned-operation'), 'owned-attempt')
+        for field in ('agent_id', 'requester_id', 'account_id'):
+            scope = SCOPE._replace(**{field: 'successor'})
+            with self.subTest(field=field), db.transaction(scope) as tx:
+                original, = tx.connection.execute("""
+                    SELECT binding_id FROM prevention.record WHERE kind = 'send' AND subject = 'owned-operation'
+                """).fetchone()
+                with self.assertRaises(psycopg.errors.InsufficientPrivilege), tx.connection.transaction():
+                    tx.connection.execute("""
+                        INSERT INTO operation_gate (task_id, operation_key, binding_id)
+                        VALUES ('owned-task', 'owned-operation', %s)
+                    """, (original,))
+                gates.bind(tx, 'owned-task', 'owned-operation')
+                current, = tx.connection.execute("""
+                    SELECT binding_id FROM operation_gate WHERE operation_key = 'owned-operation'
+                """).fetchone()
+                self.assertNotEqual(current, original)
+                with self.assertRaises(PermissionError):
+                    gates.dispatch(tx, approval(tx, 'owned-task', 'owned-operation', decision='retry'), 'retry')
+
     def test_application_cannot_resolve_an_attempt_directly(self):
         import psycopg
 

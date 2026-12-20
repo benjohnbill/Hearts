@@ -158,7 +158,8 @@ def _operation(tx, record, refs):
     latest = tx.connection.execute('''
         SELECT r.ordinal, r.attempt_id, r.binding_id, r.step_id, r.recorded_at, t.recorded_at
         FROM prevention.record r LEFT JOIN prevention.terminal t
-          ON (t.owner_id, t.operation_key, t.attempt_id) = (r.owner_id, r.subject, r.attempt_id)
+          ON r.binding_id IS NOT NULL
+          AND (t.owner_id, t.operation_key, t.attempt_id) = (r.owner_id, r.subject, r.attempt_id)
         WHERE r.kind = 'send' AND r.subject = %s ORDER BY r.ordinal DESC LIMIT 1
     ''', (operation_key,)).fetchone()
     return binding[0], latest

@@ -9,6 +9,8 @@
         "006_attempts.sql",
         "007_consumers.sql",
         "008_terminal.sql",
-        "009_delivery.sql"
+        "009_delivery.sql",
+        "010_bindings.sql",
+        "011_suppression.sql"
     ]
 }
