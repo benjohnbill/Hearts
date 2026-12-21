@@ -1,0 +1,69 @@
+{
+  "issue": 118,
+  "status": "proposed_synthetic_inputs_and_expectations",
+  "code_base": "f599d3d6f85310733e919a06389d72f65804645d",
+  "zone": "Asia/Seoul",
+  "date": "2027-01-13",
+  "scope": {
+    "owner_id": "demo-user",
+    "account_id": "demo-personal",
+    "agent_id": "career",
+    "web_session": "web-1",
+    "android_session": "phone-1",
+    "allow": ["relevant_mail_body_read", "calendar_read"],
+    "calendar_write": false,
+    "test_receiver": true,
+    "live_push": false
+  },
+  "correlate_at_runtime": ["opportunity_id", "proposal_id", "proposal_revision", "delivery_id"],
+  "baseline": {
+    "meeting": {"confirmed": true, "start": "11:00", "end": "11:50"},
+    "calendar": {"source_ref": "demo-calendar/cal-42", "source_revision": 7, "start": "12:00", "end": "13:00"},
+    "notice": {"source_ref": "mail-2", "source_revision": 2, "speaker": "organizer", "start": "14:00"},
+    "response_deadline": null,
+    "quiet_hours_active": false,
+    "explicit_deferral": false,
+    "ordinary_alerts_today": 0,
+    "steps": [
+      {"at": "11:00", "event": "meeting_starts"},
+      {"at": "11:10", "event": "notice_received", "expect": "record_wait_decision"},
+      {"at": "11:20", "event": "same_notice_redelivered", "expect": "one_current_decision"},
+      {"at": "11:50", "event": "meeting_ends", "expect": "reread_both_then_check_before_display"},
+      {"after": "open", "expect": "distinguish_notice_14_from_calendar_12"},
+      {"after": "open", "question": "왜 이렇게 늦게 알려줘?", "expect": "explain_from_permitted_original_decision"}
+    ],
+    "expected": {
+      "current_proposals": 1,
+      "in_meeting_interruptions": 0,
+      "android_displays": 1,
+      "duplicate_alerts": 0,
+      "hearts_calendar_writes": 0,
+      "new_preferences_from_complaint": 0,
+      "private_lock_screen_details": 0
+    }
+  },
+  "independent_variants": [
+    {"id": "already_fixed", "at": "11:40", "change": "user_updates_calendar_to_14", "expect": {"fresh_pair": true, "current_proposals": 0, "android_displays": 0}},
+    {"id": "read_gap", "at": "11:50", "change": "calendar_reread_fails", "expect": {"report_gap": true, "claim_resolved": false, "stale_alerts": 0}},
+    {"id": "urgent", "at": "11:10", "change": "confirmed_response_deadline_11_30", "expect": "notify_before_deadline_when_eligible"},
+    {"id": "explicit_deferral", "extends": "urgent", "change": "user_defers_until_11_25", "expect": "no_alert_before_user_wake_then_recheck"},
+    {"id": "quiet", "extends": "urgent", "change": "quiet_hours_without_joint_exception", "expect": "no_interruption_while_quiet"},
+    {"id": "stale", "before": "display", "change": "reject_from_pc", "expect": {"android_displays": 0}},
+    {"id": "changed_meeting", "after": "display", "change": "meeting_end_edited", "expect": "use_original_permitted_reason"},
+    {"id": "withdrawn", "after": "display", "change": "evidence_access_revoked", "expect": "withhold_unavailable_details"}
+  ],
+  "next_session": {
+    "date": "2027-01-20",
+    "new_event_ref": "demo-calendar/cal-43",
+    "new_notice_ref": "mail-3",
+    "same_scope": true,
+    "separate_runs": ["complaint_only", "no_answer", "refusal", "one_time", "explicit_choice"],
+    "control": "unrelated_mail",
+    "policy_issue": 120,
+    "policy_decision": "pending",
+    "default_expectation": "no_new_meeting_exception",
+    "if_approved_and_confirmed": "only_matching_interview_change_within_scope_and_delivery_limits",
+    "if_restricted": "explain_limit_and_keep_current_meeting_rule"
+  },
+  "all_runs": {"hearts_calendar_writes": 0, "compare": ["recorded_decision", "independent_receiver", "android_display"]}
+}
