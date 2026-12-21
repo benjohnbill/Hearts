@@ -1,7 +1,7 @@
 {
   "issue": 118,
   "status": "proposed_synthetic_inputs_and_expectations",
-  "code_base": "fa9bbc3a43b4bfe8ef1b7f3a2753b66bac571b6e",
+  "code_base": "d417b7680edb017cddfb669f66a22e121ffbc46f",
   "zone": "Asia/Seoul",
   "date": "2027-01-13",
   "scope": {
@@ -60,7 +60,8 @@
     "separate_runs": ["complaint_only", "no_answer", "refusal", "one_time", "explicit_choice"],
     "control": "unrelated_mail",
     "policy_issue": 120,
-    "policy_decision": "pending",
+    "policy_decision": "interview_opt_in",
+    "initial_user_consent": false,
     "default_expectation": "no_new_meeting_exception",
     "if_approved_and_confirmed": "only_matching_interview_change_within_scope_and_delivery_limits",
     "if_restricted": "explain_limit_and_keep_current_meeting_rule"
