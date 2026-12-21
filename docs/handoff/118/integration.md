@@ -8,8 +8,8 @@
 
 | 서버 상태 | 기대 동작 |
 |---|---|
-| 기본값 `confirmed_deadline_only` | 새 예외를 발급하거나 적용하지 않습니다. 기존 설정의 조회와 해제는 가능합니다. |
-| 합성 환경에서 `HEARTS_INTERVIEW_ALERTS=1` | `interview_opt_in`으로 동작합니다. 사용자별 기본값은 꺼짐입니다. API·판단·발송 프로세스가 레지스트리를 만들기 전에 설정하세요. |
+| `HEARTS_INTERVIEW_ALERTS` 미설정 또는 `1` | 기본 정책은 `interview_opt_in`입니다. 사용자가 동의하기 전에는 `saved=false`, `enabled=false`이며 회의 대기를 유지합니다. |
+| `HEARTS_INTERVIEW_ALERTS=0` 또는 잘못된 값 | `confirmed_deadline_only`로 새 동의와 예외 적용을 차단합니다. 기존 설정의 조회와 해제는 가능합니다. |
 | 기능 활성화 + 본인 동의 + 근거 일치 | 동의한 사용자·계정·비서 범위에서 주최자가 공지한 면접 시작 시각 변경에 한해 회의 대기를 건너뛸 수 있습니다. |
 
 이 예외도 **일반 알림**입니다. 보류·방해 금지·일일 한도·중복·권한·만료 검사는 유지하고 캘린더 쓰기는 승인하지 않습니다. 확정 응답 기한에 따른 긴급 경로는 독립적입니다. 운영 적용 여부는 [#120](https://github.com/benjohnbill/Hearts/issues/120)과 최신 명세에서 확인하세요. 이 안내만으로 운영 설정을 변경하지 마세요.
@@ -35,7 +35,7 @@ Content-Type: application/json
   "action": "explain",
   "message": "알림 설정은 바뀌지 않았어요.",
   "explanation_requested": true,
-  "meeting_policy": "confirmed_deadline_only",
+  "meeting_policy": "interview_opt_in",
   "saved": false,
   "enabled": false,
   "preference_changed": false

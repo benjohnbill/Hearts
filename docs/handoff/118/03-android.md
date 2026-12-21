@@ -44,7 +44,7 @@
 }
 ```
 
-- 응답의 계정·비서와 사용자 화면의 선택이 일치하는지 확인하세요. `action`이 `clarify` 또는 `confirm`이고 유효한 `confirmation_token`과 `expires_at`이 있을 때만 계정·비서 이름, 서버 질문, 동의·거절 버튼을 함께 표시하세요. 기본 정책에서도 토큰 없이 `clarify`가 올 수 있습니다.
+- 응답의 계정·비서와 사용자 화면의 선택이 일치하는지 확인하세요. `action`이 `clarify` 또는 `confirm`이고 유효한 `confirmation_token`과 `expires_at`이 있을 때만 계정·비서 이름, 서버 질문, 동의·거절 버튼을 함께 표시하세요. 서버에서 기능을 끄면 토큰 없이 `clarify`가 올 수 있습니다.
 - `restricted`는 정책 안내, `unchanged`는 유지, `unrecognized`는 다시 묻기입니다. `explain`과 복합 발화는 별도 필드 `explanation_requested`를 확인하세요. C16 미연동 시 이유를 임의로 생성하지 마세요.
 - 동의 버튼을 눌렀을 때만 아래 요청을 보내세요. 거절은 `accept:false`이며 이미 켜 둔 설정을 끄지 않습니다. 무응답이나 “네”만으로 동의 처리하지 마세요.
 
