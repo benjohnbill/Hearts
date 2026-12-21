@@ -92,6 +92,15 @@ class CalendarDecision:
             stamp = now()
             if in_meeting and (meeting_end is None or meeting_end <= stamp):
                 meeting_end = wake if wake and wake > stamp else stamp + timedelta(minutes=15)
+            compared = None
+            opted_in = self.registry.policies.get('interview_opted_in')
+            if (meeting_end and meeting_end > stamp
+                    and (not wake or state.reason == 'meeting') and opted_in and opted_in(tx)):
+                # Inspect the current authorized pair before skipping only a meeting wait.
+                inspected = self.snapshot.inspect(tx, device, creds, request, access)
+                if self.registry.policies['interview_exception'](tx, *inspected):
+                    compared = inspected
+                    meeting_end = wake = None
             if meeting_end and meeting_end > stamp and (not wake or meeting_end > wake):
                 _save(tx, request, 'defer', 'meeting', wake=meeting_end)
                 return intervention(tx.scope, device, request, access[0].terms, 'defer',
@@ -100,7 +109,7 @@ class CalendarDecision:
             if wake and (stamp < wake or row[2] < wake):
                 return None
 
-            result, records = self.snapshot.inspect(tx, device, creds, request, access)
+            result, records = compared or self.snapshot.inspect(tx, device, creds, request, access)
             if result.status in ('waiting', 'superseded'):
                 return None
             if result.status == 'mismatch':

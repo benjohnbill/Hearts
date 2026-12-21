@@ -1,1 +1,1 @@
-{"depends_on":["K07"],"files":["001_memory.sql","002_prune_derived.sql"]}
+{"depends_on":["K07"],"files":["001_memory.sql","002_prune_derived.sql","003_interview_prompt.sql"]}

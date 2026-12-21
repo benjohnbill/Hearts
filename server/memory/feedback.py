@@ -27,7 +27,7 @@ def alert_intent(text):
     complaint = COMPLAINT.fullmatch(text)
     clause = complaint[1] if complaint else text
     if IMMEDIATE.fullmatch(clause):
-        action = 'restricted' if '면접' in clause and '회의 중' in clause else 'clarify'
+        action = 'confirm' if '면접' in clause and '회의 중' in clause else 'clarify'
     elif clause.rstrip('.!?') in ('다음엔', '다음에는', '다음부터', '다음부터는'):
         action = 'clarify'
     elif clause.rstrip('.!?') in ('이번만이야', '이번만', '아니', '아니요', '싫어', '그대로 둬') or not text:
@@ -47,6 +47,9 @@ def direct(db, vault, grant, event, text, task, zone):
     match = COMMAND.fullmatch(clause)
     if not match:
         action, _ = alert_intent(text)
+        if action == 'confirm':
+            # The generic Memory path cannot issue a proposal-bound confirmation.
+            return 'clarify'
         return 'unchanged' if action == 'unrecognized' else action
     duration, language = match.groups()
     scope = {'앞으로': 'base', '이번 주만': 'period', '이번만': 'task'}[duration]

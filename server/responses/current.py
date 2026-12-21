@@ -37,6 +37,12 @@ def scoped(registry, creds, key):
 
 
 def current(registry, tx, device, creds, key):
+    card, dependencies, _, _ = verified(registry, tx, device, creds, key)
+    return card, dependencies
+
+
+def verified(registry, tx, device, creds, key):
+    """Keep the exact comparison available to in-transaction policy checks only."""
     # Use the grant order bound to the displayed revision, never a caller's list.
     row = tx.connection.execute('''SELECT r.opportunity_id,r.generation,r.refresh_id,
             r.binding,r.delivery,r.reads,i.processing_grants
@@ -103,4 +109,4 @@ def current(registry, tx, device, creds, key):
     card = intervention(scope, device, request, target.terms, 'notify_now', records=records,
                         proposal_id=key, proposal_revision=state.revision,
                         valid_until=result.valid_until.isoformat(), **change)
-    return card, dependencies
+    return card, dependencies, result, records

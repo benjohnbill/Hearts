@@ -19,6 +19,7 @@ class Notice:
     subject: str
     speaker: str
     quoted: bool = False
+    category: str | None = None  # Only a trusted producer can establish the event type.
 
 
 def identity(*parts):
@@ -109,6 +110,8 @@ def apply(registry, credentials, record, *, grant_id, notice=None, valid_to=None
             content = dict(value=value)
             if notice:
                 content.update(speaker=notice.speaker if field.startswith('body') else 'unknown', quoted=notice.quoted)
+                if field == 'body.start' and notice.category == 'interview':
+                    content['category'] = 'interview'
             previous = corrects(record, notice) if field == 'body.start' else None
             corrected = None
             if previous:

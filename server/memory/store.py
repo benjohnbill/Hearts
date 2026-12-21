@@ -169,7 +169,10 @@ def forget(db, grant_id, mid, preferences):
         return False
     version, slot = row
     mark(db, version, 'forgotten')
-    db.execute('DELETE FROM prevention.memory_prompt')
+    if slot == identity('memory.slot', 'compare', 'self', 'meeting.interview', 'preference'):
+        db.execute('DELETE FROM prevention.interview_prompt')
+    else:
+        db.execute('DELETE FROM prevention.memory_prompt')
     for source, in db.execute('SELECT source_key FROM memory_dependency WHERE memory_id=%s', (mid,)):
         mark(db, extraction(slot, source), 'forgotten')
     db.execute('DELETE FROM memory_field WHERE memory_id=%s', (mid,))
