@@ -3,13 +3,22 @@ import simd
 
 /// The layout and touch target stay at 240 x 480. The transparent Metal
 /// surface extends past them so tilted hair can draw outside that rectangle.
-struct CharacterProjection {
+struct CharacterProjection: Equatable {
     static let layout = CGSize(width: 240, height: 480)
     static let drawable = CGSize(width: 608, height: 1_008)
     static let scale = CGSize(width: drawable.width / (2 * layout.width),
                               height: drawable.height / (2 * layout.height))
     static let halfWidth = Float(1.59 * scale.width)
     static let halfHeight = Float(3.18 * scale.height)
+
+    /// The reference surface contains a 480 px wide model plus space for
+    /// hair. Increase both dimensions together, keeping that framing intact.
+    static func surfaceSize(width: CGFloat, displayScale: CGFloat) -> CGSize {
+        let ratio = width * displayScale / (2 * layout.width)
+        // Keep the small home surface, and bound the largest 4x MSAA target.
+        let factor = min(2.75, max(1, (ratio * 4).rounded(.up) / 4))
+        return CGSize(width: drawable.width * factor, height: drawable.height * factor)
+    }
 
     private let left: Float
     private let right: Float
@@ -80,6 +89,8 @@ struct CharacterMesh: Sendable {
 // MTLBuffer can be mutated through contents(). Keep it private to this file.
 // It is populated once before publication and only bound for GPU reads.
 struct CharacterResources: @unchecked Sendable {
+    // The shader encodes sRGB before resolving transparent edge samples.
+    static let colorFormat: MTLPixelFormat = .bgra8Unorm
     let pipeline: any MTLRenderPipelineState
     let depth: any MTLDepthStencilState
     fileprivate let buffer: any MTLBuffer
@@ -93,9 +104,9 @@ struct CharacterResources: @unchecked Sendable {
         let info = MTLRenderPipelineDescriptor()
         info.vertexFunction = library.makeFunction(name: "characterVertex")
         info.fragmentFunction = library.makeFunction(name: "characterFragment")
-        info.colorAttachments[0].pixelFormat = .bgra8Unorm_srgb
+        info.colorAttachments[0].pixelFormat = Self.colorFormat
         info.depthAttachmentPixelFormat = .depth32Float
-        samples = device.supportsTextureSampleCount(4) ? 4 : 1
+        samples = [4, 2].first { device.supportsTextureSampleCount($0) } ?? 1
         info.rasterSampleCount = samples
         pipeline = try device.makeRenderPipelineState(descriptor: info)
         let depthConfiguration = MTLDepthStencilDescriptor()
@@ -135,14 +146,35 @@ struct CharacterTurn {
 /// callback can outlive a turn or start a second performance after a resize.
 struct CharacterPlayback {
     private(set) var pose = CharacterPose()
-    private var id: ChatMessage.ID?
+    private(set) var id: ChatMessage.ID?
     private var reading: SIMD2<Float>?
+    private var focus = SIMD2<Float>.zero
     private var line: CharacterLine?
     private var elapsed: Float = 0
     private var side: Float = -1
     private var inConversation = false
 
+    var frameRate: Int {
+        if line != nil { return 60 }
+        if reading != nil && elapsed < CharacterGesture.waitingDuration {
+            // The initial saccade is faster than the subsequent thinking glance.
+            return elapsed < 0.80 ? 60 : max(30, pose.frameRate)
+        }
+        return pose.frameRate
+    }
+
+    static func frameLimit(lowPower: Bool, thermal: ProcessInfo.ThermalState) -> Int {
+        switch thermal {
+        case .nominal, .fair: lowPower ? 30 : 60
+        case .critical: 15
+        default: 30
+        }
+    }
+
     mutating func update(_ turn: CharacterTurn, still: Bool) {
+        // Opening an empty conversation can interrupt a nod even though both
+        // message IDs are nil. A sleeve brush can continue through the zoom.
+        let interruptIdle = !inConversation && turn.inConversation && pose.idle.isAcknowledging
         inConversation = turn.inConversation
         if still {
             // Consume the glance but remain quietly attentive while waiting.
@@ -151,10 +183,12 @@ struct CharacterPlayback {
             elapsed = CharacterGesture.waitingDuration
             line = nil
             if pose.time > 0 { pose = CharacterPose() }
-        } else if id != turn.id {
+        } else if id != turn.id || interruptIdle {
+            pose.beginTurn()
             id = turn.id
             elapsed = 0
             reading = turn.reading
+            focus = turn.reading ?? .zero
             line = turn.reply.map { CharacterLine($0.text) }
             if line?.isQuestion == true { side *= -1 }
         } else if reading != nil {
@@ -164,11 +198,25 @@ struct CharacterPlayback {
     }
 
     mutating func advance(dt: Float) {
+        guard dt > 0, dt.isFinite else { return }
+        // Sample the same motion at different display rates. A missed frame
+        // still crosses the short lip closures and intermediate joint poses.
+        let steps = frameRate == 15 ? 1 : Int(min(12, max(1, (dt * 120).rounded())))
+        let step = dt / Float(steps)
+        for _ in 0..<steps { advanceStep(dt: step) }
+    }
+
+    private mutating func advanceStep(dt: Float) {
         elapsed += dt
         var reaction: CharacterGesture?
         var key: CharacterLine.Key?
         if let reading {
-            reaction = .waiting(at: elapsed, toward: reading)
+            // A layout change can move the same bubble from the side to
+            // the caption below the face. Track it without replaying the turn.
+            if focus != reading && elapsed < CharacterGesture.waitingDuration {
+                focus += (reading - focus) * (1 - exp(-dt * 48))
+            }
+            reaction = .waiting(at: elapsed, toward: focus)
         } else if let line {
             if elapsed < line.duration { key = line.sample(at: elapsed) }
             let end = line.isQuestion ? max(line.duration, line.speechEnd + CharacterGesture.questionTail) : line.duration
@@ -184,14 +232,19 @@ struct CharacterPlayback {
 
 @MainActor
 final class CharacterCanvas: MTKView {
-    var projection: CharacterProjection?
+    private var projection: CharacterProjection?
+    private var targetSurface = CharacterProjection.drawable
+    private var movingUntil: CFTimeInterval = 0
     var firstFrame: (@MainActor @Sendable () -> Void)?
     private let resources: CharacterResources
     private let queue: any MTLCommandQueue
     private var uniforms = Array(repeating: SIMD4<Float>.zero, count: CharacterPose.uniformCount)
     private var look: CharacterLook?
+    private var visibleParts: [CharacterMesh.Part] = []
     private var playback = CharacterPlayback()
     private var lastFrame: CFTimeInterval?
+    private var checkPowerAt: CFTimeInterval = 0
+    private var frameLimit = 60
 
     init(resources: CharacterResources, queue: any MTLCommandQueue) {
         self.resources = resources
@@ -200,34 +253,74 @@ final class CharacterCanvas: MTKView {
         isOpaque = false
         backgroundColor = .clear
         isUserInteractionEnabled = false
-        colorPixelFormat = .bgra8Unorm_srgb
+        colorPixelFormat = CharacterResources.colorFormat
+        (layer as? CAMetalLayer)?.colorspace = CGColorSpace(name: CGColorSpace.sRGB)
         clearColor = MTLClearColorMake(0, 0, 0, 0)
         depthStencilPixelFormat = .depth32Float
         sampleCount = resources.samples
-        preferredFramesPerSecond = 30
+        #if !targetEnvironment(simulator)
+        // Depth is cleared and discarded within this single render pass.
+        if queue.device.supportsFamily(.apple2) { depthStencilStorageMode = .memoryless }
+        #endif
+        preferredFramesPerSecond = playback.frameRate
         autoResizeDrawable = false
-        // Scale a single transparent surface throughout keyboard and editor
-        // transitions. Avoid reallocating render targets on every layout pass.
-        drawableSize = CharacterProjection.drawable
+        drawableSize = targetSurface
         isPaused = true
     }
 
     @available(*, unavailable)
     required init(coder: NSCoder) { fatalError() }
 
-    func update(_ look: CharacterLook, turn: CharacterTurn, playing: Bool, still: Bool) {
+    func update(_ look: CharacterLook, projection: CharacterProjection, surfaceSize: CGSize,
+                turn: CharacterTurn, playing: Bool, still: Bool) {
+        let now = CACurrentMediaTime()
+        let moving = (self.projection != nil && self.projection != projection) || targetSurface != surfaceSize
+        self.projection = projection
+        targetSurface = surfaceSize
+        if moving { movingUntil = now + 0.10 }
+        // Resolve at the destination resolution from the start of a zoom.
+        // During a collapse keep the sharper surface until the camera settles.
+        let resize = drawableSize != surfaceSize && (!playing || surfaceSize.width > drawableSize.width)
+        if resize { drawableSize = surfaceSize }
         let returnToRest = still && playback.pose.time > 0
+        let newTurn = playback.id != turn.id
+        if newTurn && playing && !isPaused {
+            // Finish the previous frame before replacing its targets. Otherwise
+            // the first glance can inherit a quiet frame's entire 67 ms.
+            advance(to: now)
+        }
         playback.update(turn, still: still)
         let changed = self.look != look
         if changed {
+            let mask = look.mask
+            if self.look?.mask != mask { visibleParts = resources.parts.filter { $0.mask & mask != 0 } }
             self.look = look
             updateColors(look)
         }
+        if playing && (isPaused || newTurn || moving) { updateFrameRate(at: now) }
         if playing == isPaused {
             lastFrame = nil
             isPaused = !playing
         }
-        if changed || returnToRest, isPaused, window != nil { draw() }
+        if changed || returnToRest || resize, isPaused, window != nil { draw() }
+    }
+
+    private func updateFrameRate(at now: CFTimeInterval) {
+        if now >= checkPowerAt {
+            let process = ProcessInfo.processInfo
+            frameLimit = CharacterPlayback.frameLimit(lowPower: process.isLowPowerModeEnabled,
+                                                       thermal: process.thermalState)
+            checkPowerAt = now + 1
+        }
+        let rate = min(frameLimit, max(now < movingUntil ? 30 : 15, playback.frameRate))
+        if preferredFramesPerSecond != rate { preferredFramesPerSecond = rate }
+    }
+
+    private func advance(to now: CFTimeInterval) {
+        if let lastFrame, !isPaused {
+            playback.advance(dt: min(0.1, Float(now - lastFrame)))
+        }
+        lastFrame = now
     }
 
     override func didMoveToWindow() {
@@ -260,15 +353,13 @@ final class CharacterCanvas: MTKView {
     }
 
     override func draw(_ rect: CGRect) {
-        guard let look, let pass = currentRenderPassDescriptor, let surface = currentDrawable,
-              let command = queue.makeCommandBuffer(), let encoder = command.makeRenderCommandEncoder(descriptor: pass)
-        else { return }
         let now = CACurrentMediaTime()
-        if let lastFrame, !isPaused {
-            let dt = min(0.1, Float(now - lastFrame))
-            playback.advance(dt: dt)
-        }
-        lastFrame = now
+        if now >= movingUntil, drawableSize != targetSurface { drawableSize = targetSurface }
+        guard let look, let pass = currentRenderPassDescriptor, let surface = currentDrawable,
+              let command = queue.makeCommandBuffer() else { return }
+        pass.depthAttachment.storeAction = .dontCare
+        guard let encoder = command.makeRenderCommandEncoder(descriptor: pass) else { return }
+        advance(to: now)
         playback.pose.write(to: &uniforms, male: look.person == .man)
         let head = simd_float4x4(uniforms[4], uniforms[5], uniforms[6], uniforms[7])
         uniforms[25].y = projection?.offset(head: head, look: look) ?? 0
@@ -278,7 +369,7 @@ final class CharacterCanvas: MTKView {
         uniforms.withUnsafeBytes { data in
             encoder.setVertexBytes(data.baseAddress!, length: data.count, index: 1)
         }
-        for part in resources.parts where part.mask & look.mask != 0 {
+        for part in visibleParts {
             encoder.drawIndexedPrimitives(type: .triangle, indexCount: part.indexCount,
                                           indexType: .uint16, indexBuffer: resources.buffer,
                                           indexBufferOffset: part.indexOffset, instanceCount: 1,
@@ -291,5 +382,6 @@ final class CharacterCanvas: MTKView {
         }
         command.present(surface)
         command.commit()
+        if !isPaused { updateFrameRate(at: now) }
     }
 }

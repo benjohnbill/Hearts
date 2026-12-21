@@ -611,14 +611,16 @@ private struct Transcript: View {
         case .conversation: ChatCharacterLayout.portrait(in: viewport)
         case .editor: layout.character.frame(in: editorSize, editing: true)
         }
+        // The keyboard can crop the portrait without changing its render target.
+        let renderWidth = mode == .conversation ? ChatCharacterLayout.portraitWidth(in: viewport.width) : rect.width
         let gaze = mode == .conversation ? SIMD2<Float>(0, 0.95) : layout.readingDirection(from: home, to: bubble)
         let turn = CharacterTurn(last: messages.last, insertedID: insertedID, waiting: waiting, toward: gaze,
                                  engaged: mode == .conversation || showingError)
         return ZStack(alignment: .topLeading) {
-            // The same view and render target move throughout the transition.
+            // The same view and playback clock move throughout the transition.
             // Restrict the tap target to the visible part above the keyboard.
             ChatCharacter(look: look, turn: turn, editing: mode == .editor, paused: paused,
-                          placement: rect, viewportWidth: viewport.width)
+                          placement: rect, viewportWidth: viewport.width, renderWidth: renderWidth)
                 .frame(width: CharacterProjection.layout.width, height: CharacterProjection.layout.height)
                 .scaleEffect(rect.width / CharacterProjection.layout.width)
                 .position(x: rect.midX, y: rect.midY)

@@ -130,6 +130,7 @@ struct ChatCharacter: View, Animatable {
     var paused = false
     nonisolated var placement: CGRect
     let viewportWidth: CGFloat
+    let renderWidth: CGFloat
 
     // Track the available space throughout a zoom, including a collapse
     // that begins while the character is already leaning to one side.
@@ -142,6 +143,7 @@ struct ChatCharacter: View, Animatable {
     }
 
     @Environment(\.scenePhase) private var phase
+    @Environment(\.displayScale) private var displayScale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var resources: CharacterResources?
     @State private var queue: (any MTLCommandQueue)?
@@ -174,6 +176,7 @@ struct ChatCharacter: View, Animatable {
                 }
                 LiveCharacter(resources: resources, queue: queue, look: look,
                               projection: CharacterProjection(frame: placement, viewportWidth: viewportWidth),
+                              surfaceSize: CharacterProjection.surfaceSize(width: renderWidth, displayScale: displayScale),
                               turn: turn, playing: phase == .active && !paused && !still,
                               still: still,
                               ready: { ready = true })
@@ -202,6 +205,7 @@ private struct LiveCharacter: UIViewRepresentable {
     let queue: any MTLCommandQueue
     let look: CharacterLook
     let projection: CharacterProjection
+    let surfaceSize: CGSize
     let turn: CharacterTurn
     let playing: Bool
     let still: Bool
@@ -214,8 +218,8 @@ private struct LiveCharacter: UIViewRepresentable {
     }
 
     func updateUIView(_ view: CharacterCanvas, context: Context) {
-        view.projection = projection
-        view.update(look, turn: turn, playing: playing, still: still)
+        view.update(look, projection: projection, surfaceSize: surfaceSize, turn: turn,
+                    playing: playing, still: still)
     }
 
     static func dismantleUIView(_ view: CharacterCanvas, coordinator: ()) {

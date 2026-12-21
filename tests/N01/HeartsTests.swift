@@ -870,6 +870,110 @@ final class CharacterPlaybackTests: XCTestCase {
         }
     }
 
+    func testVariableFrameIntervalsKeepTheSameHeadHandsAndMouth() {
+        var display = CharacterPlayback(), reference = CharacterPlayback()
+        for message in [ChatMessage(author: .user, text: "알려 줘"),
+                        ChatMessage(author: .assistant, text: "몇 분 전에 알려 드릴까요?")] {
+            display.update(turn(message), still: false)
+            reference.update(turn(message), still: false)
+            // The same elapsed time with a mix of 60, 30, 24, 15 fps and a 100 ms hitch.
+            for ticks in [2, 4, 5, 8, 12, 4, 2, 8, 12, 4, 5, 12, 8, 4, 2, 12] {
+                let actual = sample(&display, fps: 120 / ticks)
+                let expected = sample(&reference, frames: ticks, fps: 120)
+                for slot in [0, 2, 4, 6, 9, 22, 23, 24, 42, 50, 54] {
+                    XCTAssertLessThan(simd_distance(actual[slot], expected[slot]), 0.0001, "slot \(slot)")
+                }
+            }
+        }
+    }
+
+    func testReadingToReplyDoesNotSnapTheHeadToCenter() {
+        var player = CharacterPlayback()
+        player.update(turn(ChatMessage(author: .user, text: "언제야?")), still: false)
+        var yaw = sample(&player, frames: 10)[6].x
+        XCTAssertGreaterThan(yaw, 0.17)
+        player.update(turn(ChatMessage(author: .assistant, text: "네 시예요.")), still: false)
+        for _ in 0..<12 {
+            let next = sample(&player)[6].x
+            XCTAssertLessThan(abs(next - yaw), 0.055)
+            yaw = next
+        }
+        XCTAssertLessThan(abs(yaw), 0.07)
+    }
+
+    func testBothHandsLowerGraduallyWhenInterruptedMidBrush() {
+        for side: Float in [-1, 1] {
+            var pose = CharacterPose()
+            var u = Array(repeating: SIMD4<Float>.zero, count: CharacterPose.uniformCount)
+            func hand() -> SIMD4<Float> {
+                pose.write(to: &u, male: false)
+                let i = u[25].x == 0 ? 0 : (side < 0 ? 38 : 54)
+                return simd_float4x4(u[i], u[i+1], u[i+2], u[i+3]) * SIMD4(side * 0.86, 2, 0.156, 1)
+            }
+            let brush = CharacterGesture.sample(.tidy, at: 0.5, side: side, twice: true, strength: 1)
+            for _ in 0..<30 { pose.advance(dt: 1 / 30, speaking: false, reaction: brush) }
+            var last = hand()
+            XCTAssertGreaterThan(last.y, 2.8)
+            pose.beginTurn()
+            for frame in 1...30 {
+                let reading = CharacterGesture.waiting(at: Float(frame) / 30, toward: [1, 0.8])
+                pose.advance(dt: 1 / 30, speaking: false, reaction: reading)
+                let next = hand()
+                XCTAssertLessThan(simd_distance(next, last), 0.29)
+                last = next
+            }
+            XCTAssertLessThan(last.y, 2.2)
+        }
+    }
+
+    func testFrameRateFollowsGestureBlinkAndLongWait() {
+        var player = CharacterPlayback()
+        XCTAssertEqual(player.frameRate, 15)
+        player.update(turn(ChatMessage(author: .user, text: "확인해 줘")), still: false)
+        XCTAssertEqual(player.frameRate, 60)
+        _ = sample(&player, frames: 30)
+        XCTAssertEqual(player.frameRate, 30)
+        _ = sample(&player, frames: 30)
+        XCTAssertEqual(player.frameRate, 15)
+        _ = sample(&player, frames: 23)
+        XCTAssertEqual(player.frameRate, 60)
+        _ = sample(&player, frames: 10)
+        XCTAssertEqual(player.frameRate, 15)
+        player.update(turn(ChatMessage(author: .assistant, text: "확인 중이에요.")), still: false)
+        XCTAssertEqual(player.frameRate, 60)
+    }
+
+    func testPowerAndThermalLimitsCapEvenFastReactions() {
+        XCTAssertEqual(CharacterPlayback.frameLimit(lowPower: false, thermal: .nominal), 60)
+        XCTAssertEqual(CharacterPlayback.frameLimit(lowPower: true, thermal: .fair), 30)
+        XCTAssertEqual(CharacterPlayback.frameLimit(lowPower: false, thermal: .serious), 30)
+        XCTAssertEqual(CharacterPlayback.frameLimit(lowPower: false, thermal: .critical), 15)
+    }
+
+    func testOpeningEmptyConversationEasesOutOfNodsAndKeepsTheSleeveBrush() {
+        let open = CharacterTurn(last: nil, insertedID: nil, waiting: false, toward: .zero, engaged: true)
+        var home = CharacterPlayback()
+        var tested = Set<CharacterIdle.Accent>()
+        // A shuffled group contains exactly one of each accent. Open a copy
+        // mid-gesture so the original group can continue in any order.
+        for _ in 0..<(90 * 30) {
+            home.advance(dt: 1 / 30)
+            guard let accent = home.pose.idle.accent, home.pose.idle.elapsed > 0.52,
+                  tested.insert(accent).inserted else { continue }
+            var zoom = home
+            zoom.update(open, still: false)
+            zoom.advance(dt: 0.1)
+            if accent == .tidy {
+                XCTAssertEqual(zoom.pose.idle.accent, .tidy)
+            } else {
+                XCTAssertNil(zoom.pose.idle.accent)
+                XCTAssertEqual(zoom.frameRate, 60)
+            }
+            if tested.count == 3 { break }
+        }
+        XCTAssertEqual(tested, Set(CharacterIdle.Accent.allCases))
+    }
+
     private func halfwayFrames(fps: Int) -> [Int] {
         var player = CharacterPlayback()
         let sent = turn(ChatMessage(author: .user, text: "확인해 줘"))
@@ -897,7 +1001,8 @@ final class CharacterPlaybackTests: XCTestCase {
         player.update(turn(message), still: false)
         XCTAssertGreaterThan(sample(&player, frames: 6)[9].x, 0.85)
         player.update(turn(message, toward: [0, 0.95]), still: false)
-        let portrait = sample(&player, frames: 5)
+        XCTAssertGreaterThan(sample(&player, fps: 60)[9].x, 0.70)
+        let portrait = sample(&player, frames: 9, fps: 60)
         XCTAssertEqual(portrait[9].x, 0, accuracy: 0.01)
         XCTAssertGreaterThan(portrait[9].y, 0.9)
         XCTAssertLessThan(sample(&player, frames: 19)[9].y, -0.7)

@@ -30,8 +30,10 @@ struct CharacterIdle {
     private var side: Float = 1
     private var twice = false
 
+    var isAcknowledging: Bool { accent == .nod || accent == .listen }
+
     mutating func advance(dt: Float, speaking: Bool, inConversation: Bool = false) {
-        if speaking || (inConversation && (accent == .nod || accent == .listen)) {
+        if speaking || (inConversation && isAcknowledging) {
             // Interrupt gently and leave breathing room after a reply.
             if accent != nil { finishAccent() }
             elapsed = 0
@@ -71,10 +73,15 @@ struct CharacterIdle {
         calmLeft = Int.random(in: 2...3)
     }
 
+    private static let glanceIn: ClosedRange<Float> = 1.85...2.77
+    private static let glanceOut: ClosedRange<Float> = 4.30...5.44
+
     var thought: SIMD3<Float> {
         var target = SIMD3<Float>.zero
         if accent == nil {
-            target[thoughtIndex] = smooth((elapsed - 1.85) / 0.92) * smooth((5.44 - elapsed) / 1.14)
+            let enter = Self.glanceIn, leave = Self.glanceOut
+            target[thoughtIndex] = smooth((elapsed - enter.lowerBound) / (enter.upperBound - enter.lowerBound))
+                * smooth((leave.upperBound - elapsed) / (leave.upperBound - leave.lowerBound))
         }
         return target
     }
@@ -82,6 +89,19 @@ struct CharacterIdle {
     var gesture: CharacterGesture {
         guard let accent else { return CharacterGesture() }
         return CharacterGesture.sample(accent, at: elapsed / duration, side: side, twice: twice, strength: strength)
+    }
+
+    var frameRate: Int {
+        if let accent {
+            guard elapsed < duration + 0.25 else { return 15 }
+            // The small listening tilt is slow. A nod or sleeve brush is fast.
+            return accent == .listen ? 30 : 60
+        }
+        // Speed up before a glance and keep drawing until the head settles.
+        func moving(_ phase: ClosedRange<Float>) -> Bool {
+            elapsed >= phase.lowerBound - 0.09 && elapsed < phase.upperBound + 0.31
+        }
+        return moving(Self.glanceIn) || moving(Self.glanceOut) ? 30 : 15
     }
 }
 
@@ -189,7 +209,7 @@ struct CharacterGesture {
         let follow = 1 - exp(-dt * 15)
         wristLift += (forearmLift - wristLift) * follow
         forearmLift += (shoulderLift - forearmLift) * follow
-        shoulderLift += (arms.x - shoulderLift) * (1 - exp(-dt * 10))
+        shoulderLift += (arms.x - shoulderLift) * (1 - exp(-dt * 6))
         arms += (goal.arms - arms) * ease
         if goal.arms.y > 0 { hand = goal.hand }
     }
@@ -240,9 +260,10 @@ private func transform(_ q: simd_quatf, pivot: SIMD3<Float>, offset: SIMD3<Float
 
 struct CharacterPose {
     static let uniformCount = 26 + 8 * 4
-    private(set) var time: Float = 0
+    private var clock: TimeInterval = 0
+    var time: Float { Float(clock) }
     private(set) var speech: Float = 0
-    private var idle = CharacterIdle()
+    private(set) var idle = CharacterIdle()
     private var action = CharacterGesture()
     private var thought = SIMD3<Float>.zero
     private var spineAngles = SIMD3<Float>.zero
@@ -252,13 +273,45 @@ struct CharacterPose {
     private var smile: Float = 0
     private var blinkAt: Float = 2.8
     private var mouth = CharacterMouth()
+    private var outgoing = CharacterGesture()
+    private var transition: Float = 1
+
+    var frameRate: Int {
+        if transition < 0.55 || time >= blinkAt - 0.10 { return 60 }
+        return idle.frameRate
+    }
+
+    mutating func beginTurn() {
+        outgoing = action
+        outgoing.gaze = gaze
+        transition = 0
+    }
+
+    // A new message replaces speech immediately. Let the eyes redirect first,
+    // the head follow, and a raised hand finish coming down at its own pace.
+    private mutating func blend(_ goal: inout CharacterGesture, dt: Float) {
+        guard transition < 0.55 else { return }
+        transition += dt
+        if simd_length_squared(outgoing.gaze) > 0.001 {
+            goal.gaze += (outgoing.gaze - goal.gaze) * smooth(1 - transition / 0.10)
+        }
+        if simd_length_squared(outgoing.angles) > 0.00001 {
+            goal.angles += (outgoing.angles - goal.angles) * smooth(1 - transition / 0.18)
+        }
+        let release = smooth(1 - transition / 0.44)
+        goal.arms.y = outgoing.arms.y * release
+        goal.arms.z = outgoing.arms.z * release
+        goal.hand = outgoing.hand
+    }
 
     mutating func advance(dt: Float, speaking: Bool, key: CharacterLine.Key? = nil,
                           reaction: CharacterGesture? = nil, inConversation: Bool = false) {
-        time += dt
+        clock += TimeInterval(dt)
         speech += ((speaking ? 1 : 0) - speech) * (1 - exp(-dt * 14))
         idle.advance(dt: dt, speaking: speaking || reaction != nil, inConversation: inConversation)
-        action.follow(reaction ?? idle.gesture, dt: dt)
+        var goal = reaction ?? idle.gesture
+        blend(&goal, dt: dt)
+        action.follow(goal, dt: dt)
         mouth.advance(key, dt: dt)
         let expression = 1 - exp(-dt * 9)
         thought += (idle.thought * (1 - speech) - thought) * expression
@@ -266,23 +319,23 @@ struct CharacterPose {
         let up = thought.x, side = thought.y, down = thought.z
         let x = -0.86 * up + 0.92 * side + 0.15 * down
         let y = -0.9 * up + 0.16 * side + 1.05 * down
-        let eyes = reaction?.gaze ?? (SIMD2(x, y) + action.gaze)
+        let eyes = reaction == nil ? SIMD2(x, y) + action.gaze : goal.gaze
         gaze += (eyes - gaze) * (1 - exp(-dt * (reaction == nil ? 22 : 38)))
         let breath = sin(1.79 * time + 0.16 * sin(time * 0.86))
         let turn = 0.144 * x + 0.092 * side + 0.012 * sin(0.84 * time)
         let lean = 0.118 * up - 0.105 * side + 0.048 * down - 0.039 * smile + 0.006 * sin(0.81 * time)
         let tilt = 0.081 * y + 0.085 * down + 0.039 * smile + 0.012 * breath + 0.077 * mouth.pulse
-        let target = SIMD3(tilt, turn, lean) + (reaction?.angles ?? action.angles)
+        let target = SIMD3(tilt, turn, lean) + (reaction == nil ? action.angles : goal.angles)
         // Aim the torso's damped spring at the midpoint of this head movement
         // so a dropped frame doesn't add a full frame of artificial lag.
         let previous = headAngles
         headAngles += (target - headAngles) * (1 - exp(-dt * (reaction == nil ? 11 : 22)))
-        let goal = (previous + headAngles) * 0.5 * SIMD3(0.34, 0.40, 0.34)
-        let delta = spineAngles - goal
+        let spineTarget = (previous + headAngles) * 0.5 * SIMD3(0.34, 0.40, 0.34)
+        let delta = spineAngles - spineTarget
         let response: Float = 23
         let velocity = spineVelocity + response * delta
         let decay = exp(-response * dt)
-        spineAngles = goal + (delta + velocity * dt) * decay
+        spineAngles = spineTarget + (delta + velocity * dt) * decay
         spineVelocity = (spineVelocity - response * velocity * dt) * decay
         if time > blinkAt + 0.182 { blinkAt = time + Float.random(in: 2.7...5) }
     }

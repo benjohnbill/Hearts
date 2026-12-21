@@ -24,7 +24,20 @@ enum CharacterShader {
         float4 articulated; // arm movement, horizontal camera offset
         float4x4 arms[8];  // upper arm, elbow crease, forearm, hand for each side
     };
-    struct Pixel { float4 position [[position]]; half3 rgb; };
+    struct Pixel {
+        float4 position [[position]];
+        // On narrow lashes, seams and hair tips the pixel center can fall
+        // outside the covered triangle. Interpolate at a covered point.
+        half3 rgb [[centroid_no_perspective]];
+    };
+
+    // Interpolate in linear light, then encode before coverage is averaged with
+    // transparent black. The resulting RGB stays premultiplied by coverage
+    // when Core Animation composites the layer over the chat.
+    half3 displayColor(float3 linear) {
+        float3 c = saturate(linear);
+        return half3(select(12.92f*c, 1.055f*powr(c, float3(1.f/2.4f))-.055f, c>.0031308f));
+    }
 
     // CharacterLab.sliceLips on the exported 49 x 9 grids. Every band
     // shares the same seam, including while passing through a closed sound.
@@ -157,6 +170,8 @@ enum CharacterShader {
         return out;
     }
 
-    fragment half4 characterFragment(Pixel in [[stage_in]]) { return half4(in.rgb, 1); }
+    fragment half4 characterFragment(Pixel in [[stage_in]]) {
+        return half4(displayColor(float3(in.rgb)), 1);
+    }
     """
 }

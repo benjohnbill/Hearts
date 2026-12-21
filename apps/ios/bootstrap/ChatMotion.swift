@@ -78,9 +78,13 @@ struct ChatCharacterLayout {
     let width: CGFloat
     let offset: CGFloat
 
+    static func portraitWidth(in viewportWidth: CGFloat) -> CGFloat {
+        min(viewportWidth * 0.98, 490)
+    }
+
     /// Keep the eyes and mouth above the caption as the keyboard travels.
     static func portrait(in viewport: CGSize) -> CGRect {
-        let width = max(0, min(viewport.width * 0.98, viewport.height * 0.67, 490))
+        let width = max(0, min(portraitWidth(in: viewport.width), viewport.height * 0.67))
         return CGRect(x: (viewport.width - width) / 2, y: max(0, (viewport.height * 0.65 - width) * 0.35),
                       width: width, height: width * 2)
     }
