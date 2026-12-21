@@ -1,0 +1,3 @@
+# Per-user Xcode workspace and scheme state
+xcuserdata/
+*.xcuserstate

@@ -1,0 +1,3 @@
+// For physical devices, set DEVELOPMENT_TEAM in Hearts.local.xcconfig
+// beside this file. Simulator builds do not require a personal team.
+#include? "Hearts.local.xcconfig"
