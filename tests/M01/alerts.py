@@ -95,7 +95,9 @@ def exercise_consent(category):
         def ask():
             question = client.call(path, dict(proposal_revision=rev, text='다음에는 바로 알려줘'))
             assert question['action'] == 'clarify' and '이 계정' in question['message']
-            return dict(confirmation_token=question['confirmation_token'], proposal_revision=rev, accept=True)
+            body = dict(proposal_revision=rev, accept=True)
+            body['confirmation_token'] = question['confirmation_token']
+            return body
         stale = ask()
         client.call(path, dict(proposal_revision=rev, text='네'))
         client.call(path + '/confirm', stale, expected=409)
@@ -172,8 +174,8 @@ def next_wednesday():
                 assert first.preference().hits[0].memory_id == mid
             with first._session() as (tx, grant, device):
                 db = tx.connection
-                token = interview.challenge(db, device, datetime.fromisoformat('2027-01-13T11:55:00+09:00'))
-                assert interview.confirm(db, first.vault, grant, device, token['confirmation_token'], True)
+                challenge = interview.challenge(db, device, datetime.fromisoformat('2027-01-13T11:55:00+09:00'))
+                assert interview.confirm(db, first.vault, grant, device, challenge['confirmation_token'], True)
         with patch.dict(os.environ, HEARTS_NOW='2027-01-20T11:10:00+09:00'):
             new = session(20, 43)
             assert new.credentials != first.credentials
