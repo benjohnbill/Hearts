@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Hearts checked Android delivery 1.0.0",
+  "$defs": {
+    "Reference": {"type": "string", "format": "uuid", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},
+    "WakeData": {
+      "description": "The whole FCM data payload. No notification part, title, body, image or link.",
+      "oneOf": [
+        {"type": "object", "required": ["reference"], "properties": {"reference": {"$ref": "#/$defs/Reference"}}, "additionalProperties": false},
+        {"type": "object", "required": ["withdraw"], "properties": {"withdraw": {"$ref": "#/$defs/Reference"}}, "additionalProperties": false}
+      ]
+    },
+    "Registration": {
+      "type": "object",
+      "required": ["registration"],
+      "properties": {"registration": {"type": "string", "minLength": 1, "maxLength": 4096}},
+      "additionalProperties": false
+    },
+    "Registered": {
+      "type": "object",
+      "required": ["device_session", "outcome"],
+      "properties": {"device_session": {"type": "string"}, "outcome": {"const": "registered"}}
+    },
+    "Permitted": {
+      "description": "Display only neutral text. Open the Proposal through the core operation, which checks again.",
+      "type": "object",
+      "required": ["reference", "proposal_id", "proposal_revision"],
+      "properties": {
+        "reference": {"$ref": "#/$defs/Reference"},
+        "proposal_id": {"$ref": "../../core/schema.json#/$defs/Id"},
+        "proposal_revision": {"type": "integer", "minimum": 1}
+      }
+    },
+    "Event": {"enum": ["displayed", "suppressed", "opened", "list_only", "withdrawn"]},
+    "Receipt": {
+      "type": "object",
+      "required": ["event"],
+      "properties": {"event": {"$ref": "#/$defs/Event"}},
+      "additionalProperties": false
+    },
+    "Recorded": {
+      "type": "object",
+      "required": ["reference", "event", "outcome"],
+      "properties": {
+        "reference": {"$ref": "#/$defs/Reference"},
+        "event": {"$ref": "#/$defs/Event"},
+        "outcome": {"enum": ["recorded", "duplicate"]}
+      }
+    }
+  }
+}

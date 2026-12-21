@@ -2,8 +2,20 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <application>
         <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />
-        <!-- D02 replaces the disabled slot with its checked delivery service. -->
+        <!-- Keep the library's default handler off: it could display a notification part unchecked. -->
         <service android:name="com.google.firebase.messaging.FirebaseMessagingService"
             android:enabled="false" android:exported="false" />
+        <!-- D02: check access, the decision and its revision before any alert. -->
+        <service android:name="app.hearts.android.delivery.HeartsMessagingService" android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+        <activity android:name="app.hearts.android.delivery.OpenActivity" android:exported="false"
+            android:excludeFromRecents="true" android:noHistory="true" android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <provider android:name="app.hearts.android.delivery.Registration"
+            android:authorities="${applicationId}.delivery-registration"
+            android:exported="false" android:initOrder="90" />
     </application>
 </manifest>
