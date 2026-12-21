@@ -124,7 +124,7 @@ class Memory:
         """Trusted field producer. In derivations UUIDs (including UUID strings) reference K07.
         Supply one group per independent derivation. Never treat a read receipt as a source.
         """
-        if subject == 'self' and name == 'summary.lang':
+        if subject == 'self' and name in ('summary.lang', 'meeting.interview'):
             raise ValueError('use feedback')
         kind = 'identity' if identity else 'fact' if proofs is None else 'derived'
         if identity and proofs is not None:
