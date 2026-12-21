@@ -14,6 +14,7 @@ x-server: &server
     PYTHONDONTWRITEBYTECODE: '1'
     PYTHONPATH: /app:/packages:${HEARTS_EXTENSION:-}
     HEARTS_NOW: ${HEARTS_NOW:?run through make case}
+    HEARTS_INTERVIEW_ALERTS:
     PGDATABASE: hearts
     PGHOST: postgres
     PGUSER: hearts_app
