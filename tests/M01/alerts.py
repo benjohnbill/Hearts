@@ -53,6 +53,7 @@ def proposal_feedback():
             result = client.call(endpoint, body)
             assert result['action'] == action and result['explanation_requested'] == (action == 'explain')
             assert not result['preference_changed'] and result['meeting_policy'] == 'confirmed_deadline_only'
+            assert 'confirmation_token' not in result
             if action in ('restricted', 'clarify'):
                 assert '기한' in result['message']
         client.call(endpoint, dict(body, proposal_revision=revision + 1), expected=409)
@@ -66,8 +67,9 @@ def proposal_feedback():
         client.call(endpoint, body, expected=403)
 
 
-@patch.dict(os.environ, HEARTS_INTERVIEW_ALERTS='1')
+@patch.dict(os.environ)
 def opt_in():
+    os.environ.pop('HEARTS_INTERVIEW_ALERTS', None)
     for category in (None, 'interview'):
         exercise_consent(category)
 
@@ -91,7 +93,15 @@ def exercise_consent(category):
         key, rev = card['proposal_id'], card['proposal_revision']
         path = '/v1/proposals/' + key + '/alert-feedback'
         settings = f'/v1/accounts/{refresh.account_id}/agents/career/interview-alerts'
-        assert not client.call(settings)['enabled']
+        initial = client.call(settings)
+        assert initial['meeting_policy'] == 'interview_opt_in'
+        assert not initial['saved'] and not initial['enabled']
+        facts = dict(at=now(), next_review=now()+timedelta(minutes=40), confirmed_deadline=None,
+                     deferred=False, quiet=False, duplicate=False, authorized=True)
+        def check(**changes):
+            with api['authenticated'](creds, **route(grants['calendar'])) as (tx, device):
+                return api['meeting_proposal_block'](tx, device, creds, key, rev, **dict(facts, **changes))
+        assert check() == 'meeting'
         def ask():
             question = client.call(path, dict(proposal_revision=rev, text='다음에는 바로 알려줘'))
             assert question['action'] == 'clarify' and '이 계정' in question['message']
@@ -99,9 +109,11 @@ def exercise_consent(category):
             answer['confirmation_token'] = question['confirmation_token']
             return answer
         stale = ask()
+        assert not client.call(settings)['saved'] and check() == 'meeting'
         client.call(path, dict(proposal_revision=rev, text='네'))
         client.call(path + '/confirm', stale, expected=409)
         assert not client.call(path + '/confirm', dict(ask(), accept=False))['enabled']
+        assert check() == 'meeting'
         answer = ask()
         client.call(path + '/confirm', dict(answer, proposal_revision=rev+1), expected=409)
         assert client.call(path + '/confirm', answer)['preference_changed']
@@ -110,11 +122,6 @@ def exercise_consent(category):
         assert client.call(settings)['enabled']
         memory = api['memory'](creds, **route(grants['calendar']))
         assert len(memory.preference('meeting.interview').hits) == 1
-        facts = dict(at=now(), next_review=now()+timedelta(minutes=40), confirmed_deadline=None,
-                     deferred=False, quiet=False, duplicate=False, authorized=True)
-        def check(**changes):
-            with api['authenticated'](creds, **route(grants['calendar'])) as (tx, device):
-                return api['meeting_proposal_block'](tx, device, creds, key, rev, **dict(facts, **changes))
         if category is None:
             assert check() == 'meeting'
             assert calendar.decide(creds, refresh, in_meeting=True)['decision'] == 'defer'

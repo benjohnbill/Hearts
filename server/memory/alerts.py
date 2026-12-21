@@ -71,8 +71,8 @@ def _live(registry, tx, device, creds, key, revision):
 
 
 def register(registry):
-    # Only a deliberate deployment rollout exposes the optional choice.
-    rollout = os.environ.get('HEARTS_INTERVIEW_ALERTS') == '1'
+    # Offer the choice by default. Only a confirmed preference can lift the meeting veto.
+    rollout = os.environ.get('HEARTS_INTERVIEW_ALERTS', '1') == '1'
     policy = 'interview_opt_in' if rollout else 'confirmed_deadline_only'
     router = APIRouter(route_class=ProposalRoute)
     feedback_path = '/v1/proposals/{proposal_id}/alert-feedback'
