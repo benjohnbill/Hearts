@@ -109,5 +109,7 @@ if __name__ == '__main__':
         from tests.K04.fixture import run
         run(preferences, lookup, evidence)
     else:
+        from tests.M01.alerts import replay_feedback
         with cluster():
             compose('run','--no-deps','--rm','-T','worker','python','-m','tests.M01.positive','inside')
+            replay_feedback()

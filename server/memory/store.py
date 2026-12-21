@@ -136,7 +136,7 @@ def eligible(db, vault, grant, valid, known, task, allowed, preferences):
         SELECT f.memory_id,f.kind,f.basis,f.scope_kind,lower(f.effective),upper(f.effective),
                f.recorded_at,f.sealed,f.slot,d.proof_no,d.source_key,d.source_kind,d.evidence_id
         FROM memory_field f JOIN memory_dependency d USING (memory_id)
-        WHERE (f.grant_id=%s OR (f.kind='preference' AND f.grant_id=ANY(%s)))
+        WHERE (f.grant_id=%s OR (f.kind='preference' AND f.memory_id=ANY(%s::uuid[])))
           AND f.purpose=%s AND f.effective @> %s AND f.recorded_at<=%s
           AND (f.scope_kind <> 'task' OR f.task_id=%s)
           AND NOT EXISTS (SELECT 1 FROM prevention.memory_end e WHERE e.block_key=f.version_key
@@ -163,7 +163,7 @@ def eligible(db, vault, grant, valid, known, task, allowed, preferences):
 
 def forget(db, grant_id, mid, preferences):
     row = db.execute("""SELECT version_key,slot FROM memory_field WHERE memory_id=%s
-                       AND (grant_id=%s OR (kind='preference' AND grant_id=ANY(%s)))""",
+                       AND (grant_id=%s OR (kind='preference' AND memory_id=ANY(%s::uuid[])))""",
                      (UUID(mid), grant_id, preferences)).fetchone()
     if not row:
         return False

@@ -9,12 +9,13 @@ from uuid import UUID
 from server.access import grants
 from server.evidence.access import resolve
 from server.state import now
-from . import feedback, search, store
+from . import alerts, feedback, search, store
 
 
 def register(registry):
     registry.policies['memory'] = partial(Memory, registry)
     registry.policies['memory_reconcile'] = store.reconcile
+    alerts.register(registry)
 
 
 class Memory:
@@ -37,17 +38,36 @@ class Memory:
                 raise PermissionError
 
     def _preferences(self, tx, grant, device):
-        # User settings can span sessions. K07 provider fields never inherit another generation.
-        generations = [self.grant_id]
-        for prior, in tx.connection.execute("""SELECT DISTINCT grant_id FROM memory_field
-                WHERE kind='preference' AND purpose=%s AND grant_id<>%s""",
+        # _session already verified the current grant. A user-authored setting outlives
+        # its original OAuth token, never withdrawal, source removal or account scope.
+        # Select individual fields, never delegate an expired generation to K07.
+        fields = []
+        checked = set()
+        for mid, prior, expires, personal in tx.connection.execute("""
+                SELECT f.memory_id, f.grant_id, (g.terms->>'valid_until')::timestamptz,
+                       f.scope_kind <> 'task' AND NOT EXISTS (
+                           SELECT 1 FROM memory_dependency d WHERE d.memory_id=f.memory_id
+                           AND d.source_kind <> 'message')
+                FROM memory_field f JOIN access_grant g USING (grant_id)
+                JOIN access_grant p ON p.grant_id=g.parent_id
+                WHERE f.kind='preference' AND f.purpose=%s AND f.grant_id<>%s
+                  AND memory_grant_active(g.grant_id) AND p.withdrawn_at IS NULL
+                  AND NOT EXISTS (SELECT 1 FROM prevention.record r
+                      WHERE r.owner_id=g.owner_id AND r.account_id=g.account_id AND
+                        ((r.kind='delete' AND r.subject IN (g.source_ref,p.source_ref))
+                         OR (r.kind='unshare' AND r.subject IN (g.grant_id,p.grant_id))))""",
                 (grant['grant']['purpose'], self.grant_id)):
-            try:
-                resolve(self.registry, tx, device, self.credentials, prior)
-            except PermissionError:
-                continue
-            generations.append(prior)
-        return generations
+            if expires <= now():
+                if not personal:
+                    continue
+            elif prior not in checked:
+                try:
+                    resolve(self.registry, tx, device, self.credentials, prior)
+                except PermissionError:
+                    continue
+                checked.add(prior)
+            fields.append(mid)
+        return fields
 
     def _evidence(self, request, sources, previous=None):
         if request is None:
