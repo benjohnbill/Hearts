@@ -1,0 +1,83 @@
+# Run make check and every portable make case on the pinned toolchain.
+# iOS (N01) and macOS (N04) run in their own macOS workflows. N02 needs the
+# disposable Android emulator described in tests/N02/android.py.
+# Only evidence.json leaves the runner. The private case logs stay on it.
+name: Hearts cases
+on:
+  push:
+    branches: [main, integrate/k-01, 'work/**', 'ci/**']
+  pull_request:
+    branches: [main, integrate/k-01]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: cases-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      ids: ${{ steps.ids.outputs.ids }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: ids
+        run: |
+          set -euo pipefail
+          ids=$(for dir in tests/[A-Z][0-9][0-9]; do
+            [ -f "$dir/positive.py" ] && [ -f "$dir/negative.py" ] && basename "$dir"
+          done | { grep -vxE 'N01|N02|N04' || true; } | jq -Rnc '[inputs]')
+          echo "ids=$ids" >> "$GITHUB_OUTPUT"
+          echo "cases: $ids"
+
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/toolchain
+      - run: make check
+
+  case:
+    needs: plan
+    if: needs.plan.outputs.ids != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        id: ${{ fromJSON(needs.plan.outputs.ids) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/toolchain
+      - name: make case ID=${{ matrix.id }}
+        env:
+          CASE: ${{ matrix.id }}
+        run: |
+          set -o pipefail
+          make case ID="$CASE" | tee "$RUNNER_TEMP/case.out"
+      - name: Collect evidence.json only
+        if: always()
+        env:
+          CASE: ${{ matrix.id }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/evidence"
+          path=$(sed -n 's/^evidence: //p' "$RUNNER_TEMP/case.out" 2>/dev/null | tail -1)
+          if [ -n "$path" ] && [ -f "$path" ]; then
+            cp "$path" "$RUNNER_TEMP/evidence/$CASE.json"
+            cat "$RUNNER_TEMP/evidence/$CASE.json"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: evidence-${{ matrix.id }}
+          path: ${{ runner.temp }}/evidence/${{ matrix.id }}.json
+          if-no-files-found: ignore
+          retention-days: 30

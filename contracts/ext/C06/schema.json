@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Hearts calendar Action approval 1.0.0",
+  "$defs": {
+    "Preview": {
+      "type": "object",
+      "required": ["write_grant_id"],
+      "properties": {"write_grant_id": {"type": "string", "pattern": "^[a-zA-Z0-9._:-]{1,128}$"}},
+      "additionalProperties": false
+    },
+    "Displayed": {
+      "type": "object",
+      "allOf": [
+        {"$ref": "../../core/schema.json#/$defs/Envelope"},
+        {"$ref": "../../core/schema.json#/$defs/ProposalRef"}
+      ],
+      "required": ["change", "evidence", "scope", "decision", "write_grant_id", "response_id", "issued_at", "valid_until", "prior"],
+      "properties": {
+        "change": {"$ref": "../../core/schema.json#/$defs/Change"},
+        "evidence": {"$ref": "../../core/schema.json#/$defs/Evidence"},
+        "scope": {"const": "displayed_change"},
+        "write_grant_id": {"$ref": "../../core/schema.json#/$defs/Id"},
+        "response_id": {"$ref": "../../core/schema.json#/$defs/Id"},
+        "issued_at": {"$ref": "../../core/schema.json#/$defs/Time"},
+        "valid_until": {"$ref": "../../core/schema.json#/$defs/Time"},
+        "prior": {"oneOf": [{"type": "null"}, {"$ref": "../../core/schema.json#/$defs/Id"}]}
+      }
+    },
+    "Display": {
+      "type": "object",
+      "required": ["displayed", "proof"],
+      "properties": {
+        "displayed": {"$ref": "#/$defs/Displayed"},
+        "proof": {"type": "string", "minLength": 1, "maxLength": 512}
+      }
+    },
+    "StepDisplay": {
+      "$ref": "#/$defs/Display",
+      "properties": {"displayed": {
+        "allOf": [{"$ref": "../../core/schema.json#/$defs/Step"}, {"$ref": "../../core/schema.json#/$defs/Operation"}],
+        "properties": {"decision": {"const": "approve"}}
+      }}
+    },
+    "DirectDisplay": {
+      "$ref": "#/$defs/Display",
+      "properties": {"displayed": {"properties": {"decision": {"const": "direct"}, "prior": {"type": "null"}}}}
+    },
+    "Decision": {
+      "type": "object",
+      "required": ["responded_at", "decision"],
+      "properties": {"responded_at": {"$ref": "../../core/schema.json#/$defs/Time"}}
+    },
+    "Approve": {
+      "allOf": [{"$ref": "#/$defs/StepDisplay"}, {"$ref": "#/$defs/Decision"}],
+      "properties": {"decision": {"const": "approve"}},
+      "unevaluatedProperties": false
+    },
+    "Direct": {
+      "allOf": [{"$ref": "#/$defs/DirectDisplay"}, {"$ref": "#/$defs/Decision"}],
+      "properties": {"decision": {"const": "direct"}},
+      "unevaluatedProperties": false
+    }
+  }
+}

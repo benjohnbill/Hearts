@@ -1,0 +1,101 @@
+name: Hearts toolchain
+description: >-
+  Put the versions in tests/runner/tools.lock.json first on PATH, so that
+  tests/runner/run.py accepts the runtime unchanged. Every download is
+  checked against a pinned SHA-256 before use.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: '3.14.4'
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: '26.8.2'
+    - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        dotnet-version: '10.0.405'
+    - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        version: '0.11.15'
+        enable-cache: false
+    - id: cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.hearts-tools
+        key: hearts-tools-${{ runner.os }}-${{ hashFiles('.github/actions/toolchain/action.yml') }}
+    - name: Build pinned make, git, Docker CLI and Compose
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        prefix="$HOME/.hearts-tools"
+        src="$RUNNER_TEMP/hearts-tools-src"
+        mkdir -p "$prefix/bin" "$prefix/cli-plugins" "$src"
+        cd "$src"
+        fetch() {
+          curl -fsSL --retry 3 -o "$2" "$1"
+          echo "$3  $2" | sha256sum -c --quiet -
+        }
+        fetch https://ftp.gnu.org/gnu/make/make-4.4.1.tar.gz make.tar.gz \
+          dd16fb1d67bfab79a72f5e8390735c49e3e8e70b4945a15ab1f81ddb78658fb3
+        fetch https://www.kernel.org/pub/software/scm/git/git-2.53.0.tar.xz git.tar.xz \
+          5818bd7d80b061bbbdfec8a433d609dc8818a05991f731ffc4a561e2ca18c653
+        fetch https://download.docker.com/linux/static/stable/x86_64/docker-29.1.3.tgz docker.tgz \
+          c019c608ba2bb009dd673f3230e4d743f36a78d36166c6c2444c05d0aa9ff0d9
+        fetch https://github.com/docker/compose/releases/download/v5.8.1/docker-compose-linux-x86_64 compose \
+          cf2713394ca63900da5d00e0be12045634cea93a504e1ab2f2ae24eed7f2d359
+        # C00 passed on Chrome 156.0.8078.47; the hosted image ships a newer Chrome.
+        fetch https://storage.googleapis.com/chrome-for-testing-public/156.0.8078.47/linux64/chrome-linux64.zip chrome.zip \
+          e6c94490f0b6b337225aeb2d2a5034858516b7017356980ba94f5176d8774a50
+        dpkg -s zlib1g-dev >/dev/null 2>&1 || {
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends zlib1g-dev
+        }
+        tar -xzf make.tar.gz
+        (cd make-4.4.1 && ./configure -q --prefix="$prefix" --disable-nls --without-guile && make -s -j"$(nproc)" && make -s install)
+        tar -xJf git.tar.xz
+        make -s -C git-2.53.0 -j"$(nproc)" prefix="$prefix" \
+          NO_TCLTK=1 NO_GETTEXT=1 NO_CURL=1 NO_EXPAT=1 NO_PERL=1 NO_PYTHON=1 NO_OPENSSL=1 install
+        tar -xzf docker.tgz docker/docker
+        install -m 0755 docker/docker "$prefix/bin/docker"
+        install -m 0755 compose "$prefix/cli-plugins/docker-compose"
+        unzip -q chrome.zip -d "$prefix"
+    - name: Put pinned tools first on PATH
+      shell: bash
+      run: |
+        set -euo pipefail
+        prefix="$HOME/.hearts-tools"
+        echo "$prefix/bin" >> "$GITHUB_PATH"
+        # run.py links this exact path into the private HOME of each case.
+        mkdir -p "$HOME/.docker/cli-plugins"
+        ln -sf "$prefix/cli-plugins/docker-compose" "$HOME/.docker/cli-plugins/docker-compose"
+        # Playwright's 'chrome' channel launches /opt/google/chrome/chrome.
+        sudo rm -rf /opt/google/chrome
+        sudo ln -s "$prefix/chrome-linux64" /opt/google/chrome
+        printf '%s\n' 'pyyaml==6.0.3 --hash=sha256:c458b6d084f9b935061bc36216e8a69a7e293a2f1e68bf956dcd9e6cbcd143f5' \
+          > "$RUNNER_TEMP/runner-requirements.txt"
+        python3 -m pip install -q --no-deps --only-binary=:all: --require-hashes \
+          -r "$RUNNER_TEMP/runner-requirements.txt"
+        # The case scripts import the contract validators, as in the N04 workflow.
+        python3 -m pip install -q -r contracts/core/requirements.txt
+        # N03 traces network calls with strace. C00 checks Korean layout in Chrome.
+        sudo apt-get update -q
+        sudo apt-get install -y -q --no-install-recommends strace fonts-noto-cjk
+    - name: Pre-pull digest-pinned Compose images
+      shell: bash
+      run: |
+        set -euo pipefail
+        # Compose files use pull_policy: never, so the daemon must hold each image first.
+        sed -n 's/^[[:space:]]*image:[[:space:]]*//p' compose.yaml compose/*.yaml | sort -u |
+          while read -r image; do docker pull -q "$image"; done
+    - name: Show tool versions
+      shell: bash
+      run: |
+        python3 -c 'import platform, yaml; print("python", platform.python_version(), "pyyaml", yaml.__version__)'
+        make --version | head -1
+        git --version
+        docker --version
+        echo "compose $(docker compose version --short)"
+        /opt/google/chrome/chrome --version
+        fc-list :lang=ko family | sort -u | head -3

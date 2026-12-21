@@ -1,16 +1,18 @@
 """Exercise public commands in a disposable Git checkout, never the caller's index."""
+from functools import partial
 import json
 import os
 import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 
 root = Path(os.environ['HEARTS_FIXTURE'])
 assert not list(root.iterdir())
 
 
-def run(*args, **kwargs):
-    return subprocess.run(args, cwd=root, capture_output=True, text=True, **kwargs)
+def run(*args, cwd=root, **kwargs):
+    return subprocess.run(args, cwd=cwd, capture_output=True, text=True, **kwargs)
 
 
 def git(*args):
@@ -27,6 +29,97 @@ objects = source('rev-parse', '--path-format=absolute', '--git-path', 'objects')
 git('update-ref', 'HEAD', source('rev-parse', 'HEAD'))
 git('read-tree', 'HEAD')
 git('checkout-index', '--all')
+# K00 has no dependency on a later product fixture.
+preflight = ['python3', '-IB', str(Path('tests/runner/preflight.py').resolve())]
+with tempfile.TemporaryDirectory() as temp:
+    checkout = Path(temp)
+
+    fixture = partial(run, cwd=checkout)
+
+    def snapshot():
+        fixture('git', 'add', '--all', check=True)
+        tree = fixture('git', 'write-tree', check=True).stdout.strip()
+        commit = fixture('git', '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+                         'commit-tree', tree, '-m', 'Synthetic checkout', check=True).stdout.strip()
+        fixture('git', 'update-ref', 'HEAD', commit, check=True)
+
+    fixture('git', 'init', '-q', '-b', 'work/K00', check=True)
+    snapshot()
+    early = fixture(*preflight, '--offline', check=True)
+    assert early.stdout.count('PENDING source files') == 2
+    activity = 'apps/android/app/src/main/java/app/hearts/android/MainActivity.kt'
+    def add_files(*names):
+        for name in names:
+            path = checkout / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+
+    add_files('tests/C00/positive.py', 'tests/C00/negative.py', 'apps/web/package.json',
+              'apps/web/shell/main.tsx')
+    snapshot()
+    web_only = fixture(*preflight, '--offline', check=True)
+    assert 'PASS source files; PENDING server' in web_only.stdout
+    add_files('tests/N02/positive.py', 'tests/N02/negative.py', 'apps/android/app/build.gradle.kts',
+              'apps/android/app/src/main/AndroidManifest.xml', activity)
+    snapshot()
+    clients = fixture(*preflight, '--offline', check=True)
+    assert clients.stdout.count('PASS source files; PENDING server') == 2
+    assert fixture(*preflight).returncode != 0
+    add_files('tests/K03/positive.py', 'tests/K03/negative.py', 'server/bootstrap/__init__.py')
+    snapshot()
+    partial_server = fixture(*preflight, '--offline')
+    assert partial_server.returncode != 0 and 'BLOCKED server' in partial_server.stdout
+    add_files('server/bootstrap/worker.py')
+    (checkout / 'server/bootstrap/pg_hba.conf').write_text('local all postgres trust\n')
+    snapshot()
+    offline = fixture(*preflight, '--offline', check=True)
+    assert offline.stdout.count('PASS source files') == 2 and 'BLOCKED (local database trust)' in offline.stdout
+    (checkout / activity).unlink()
+    (checkout / 'tests/N02/positive.py').unlink()
+    snapshot()
+    absent = fixture(*preflight, '--offline')
+    assert absent.returncode != 0 and 'BLOCKED source files' in absent.stdout
+
+# Handoff evidence is untrusted input. Do not print or execute its contents.
+revision = git('rev-parse', 'HEAD')
+report = root.parent / 'handoff.json'
+report.write_text(json.dumps({
+    'SHA': revision, 'Handoff': {'branch': 'work/K00', 'server_sha': revision},
+    'Evidence': [{'sha': '0' * 40, 'command': 'private-example', 'scope': 'local',
+                  'result': 'PASS', 'reference': 'private-example'}],
+}))
+invalid = run(*preflight, env={**os.environ, 'ANDROID_HANDOFF': str(report)})
+assert invalid.returncode != 0 and 'BLOCKED android invalid handoff' in invalid.stdout
+assert 'private-example' not in invalid.stdout + invalid.stderr
+valid = [{'sha': revision, 'scope': 'synthetic', 'command': cmd, 'result': 'PASS',
+          'reference': 'private-example'} for cmd in (
+              'make case ID=K03', 'make case ID=N02', './gradlew :app:assembleDebug')]
+
+
+def inspect_handoff(entries, duplicate=False):
+    text = json.dumps({'SHA': revision, 'Handoff': {'branch': 'work/K00', 'server_sha': revision},
+                       'Evidence': entries})
+    if duplicate:
+        text = '{"SHA":"discarded",' + text[1:]
+    report.write_text(text)
+    result = run(*preflight, env={**os.environ, 'ANDROID_HANDOFF': str(report)})
+    assert 'private-example' not in result.stdout + result.stderr
+    # No remote is configured, even with valid local evidence.
+    assert result.returncode != 0
+    return result.stdout
+
+
+assert 'PASS reported synthetic checks' in inspect_handoff(valid)
+assert 'BLOCKED android invalid handoff' in inspect_handoff(valid, duplicate=True)
+for rows in (valid + [dict(valid[0], result='FAIL')],
+             [dict(item, scope='live') for item in valid],
+             [dict(valid[0], scope='Docker Compose against a live database'), *valid[1:]],
+             [dict(valid[0], result='PASS, exit 1'), *valid[1:]],
+             [dict(valid[0], result='PASS: skipped'), *valid[1:]],
+             [*valid[:-1], dict(valid[-1], command='echo :app:assembleDebug')],
+             [dict(valid[0], result='FAIL 양성·음성 종료 코드 0, dirty=false'), *valid[1:]]):
+    assert 'PASS reported synthetic checks' not in inspect_handoff(rows)
+report.unlink()
 config_files = ['Makefile', 'compose.yaml']
 for name in config_files:
     shutil.copy(name, root)

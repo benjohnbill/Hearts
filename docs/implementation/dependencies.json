@@ -40,7 +40,7 @@
       "V07"
     ],
     "model": [
-      "OpenAI API",
+      "Amazon Ergo 1.0 on Bedrock",
       "V08"
     ],
     "mail": [
@@ -153,7 +153,7 @@
       ],
       "input": "Use records only. No live service or new spending.",
       "positive": "Without live calls, record country, account class, device, action, permission, confirmed funds and hard stop per route. Separate Korea personal and work from managed Workspace. Price two EC2 hosts, storage, traffic, probes and teardown over 28 and 30 days.",
-      "negative": "Do not start a resource here. Keep unknown costs off. Confirm credit expiry and isolation, USD 0 new cash, USD 8 shared within USD 20, and API credits up to USD 60. A cost alert is not a limit.",
+      "negative": "Do not start a resource here. Keep unknown costs off. Confirm credit expiry and isolation, USD 0 new cash, USD 8 shared within USD 20, and up to USD 60 of AWS credit for Bedrock model calls outside the USD 20. A cost alert is not a limit.",
       "run": "Review records without a live call.",
       "gate": "Gate each live step separately on consent, service terms, independent stop, an enforceable cost bound and available funds. Never enable a route from this preview.",
       "branch": null,
@@ -730,7 +730,7 @@
         "H05"
       ],
       "input": "Use isolated examples and a fixed time. Use no live credentials.",
-      "positive": "Keep new cash at USD 0. Cap isolated API credits at USD 60 and other service funds at USD 20, including USD 8 shared. Divide personal cents down over 120 days of use. At the limit defer exploration and expensive generation first and keep funded Verification.",
+      "positive": "Keep new cash at USD 0. Cap Bedrock model calls at USD 60 and other service funds at USD 20, including USD 8 shared. Count each Bedrock model charge in the model pool only. Keep both pools within the available AWS credit. Divide personal cents down over 120 days of use. At the limit defer exploration and expensive generation first and keep funded Verification.",
       "negative": "At 12 of 20 cents, admit only one of two 5-cent calls. Allow equality. Hold uncertain usage. Block unknown maxima, paid spillover and unconfirmed credit.",
       "run": "make case ID=K05",
       "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
@@ -1985,8 +1985,8 @@
         "Q10"
       ],
       "input": "Use the cited acceptance fixtures and a synthetic destination. Record before and after values by revision.",
-      "positive": "Resolve known cases in code. Use the project OpenAI API adapter only for permitted interpretation or generation. Limit fields, retention and cost. Validate proposed arguments.",
-      "negative": "Ask about ambiguous identity. Block unapproved export, unclear retention or an unknown maximum. Model output cannot grant permission, extend expiry or run a tool. A file name, extract or summary cannot bypass a device-only or no-export rule.",
+      "positive": "Resolve known cases in code. Use Amazon Ergo 1.0 on Bedrock (global.amazon.ergo-1.0, ADR 0011) only for permitted text interpretation or generation. Limit fields, retention and cost. Validate proposed arguments.",
+      "negative": "Ask about ambiguous identity. Block unapproved export, unclear retention or an unknown maximum. If Ergo fails, do not switch to another model automatically. Model output cannot grant permission, extend expiry or run a tool. A file name, extract or summary cannot bypass a device-only or no-export rule.",
       "run": "make case ID=W02",
       "gate": "Review the public behavior, run the affected builds, contract examples and both cases, then repeat on the human-integrated revision.",
       "branch": "work/W02",
@@ -3565,7 +3565,7 @@
         "Q14"
       ],
       "input": "Use records only. No live service or new spending.",
-      "positive": "Before a long run, record verified regional rates and grant expiry for both EC2 hosts, private storage, traffic, probes, failure recovery and teardown. Sum the commitments of V02, V10, V11, V12, V13, V14, V18, V24 and V25 within USD 20 including USD 8 shared. When the model route is selected, check the USD 60 API pool and the per-user daily limits too. Document each funded cutoff and automatic shutdown. For V18 either fund day 31 to 45 or record that gap now.",
+      "positive": "Before a long run, record verified regional rates and grant expiry for both EC2 hosts, private storage, traffic, probes, failure recovery and teardown. Sum the commitments of V02, V10, V11, V12, V13, V14, V18, V24 and V25 within USD 20 including USD 8 shared. When the model route is selected, check the USD 60 Bedrock model pool and the per-user daily limits too. Document each funded cutoff and automatic shutdown. For V18 either fund day 31 to 45 or record that gap now.",
       "negative": "Block a run when its window cannot fit the confirmed allowance. Include outstanding commitments. No transfer between pools or new cash.",
       "run": "Review records without a live call.",
       "gate": "Gate each live step separately on consent, service terms, independent stop, an enforceable cost bound and available funds. Never enable a route from this preview.",
@@ -4870,7 +4870,7 @@
         "Q10"
       ],
       "input": "Use only a cleared route and a named operator. Attach dated evidence or the exact reason the step cannot run.",
-      "positive": "Use only confirmed project credits, permitted fields, approved purposes and supported deletion. Compare rule outputs with permitted model results on the same examples.",
+      "positive": "Use only confirmed AWS credits that cover Bedrock model charges, permitted fields, approved purposes and supported deletion. Compare rule outputs with permitted model results on the same examples.",
       "negative": "No personal session. Block unclear source terms, retention, balance or cost. Keep a denied export off even if generation succeeds elsewhere.",
       "run": "Check route clearance. Run both cases only in the approved environment. Record unavailable evidence instead of acting.",
       "gate": "Gate each live step separately on consent, service terms, independent stop, an enforceable cost bound and available funds. Never enable a route from this preview.",

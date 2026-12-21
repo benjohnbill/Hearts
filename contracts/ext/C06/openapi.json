@@ -1,0 +1,77 @@
+{
+  "openapi": "3.1.1",
+  "info": {
+    "title": "Hearts calendar Action approval",
+    "version": "1.0.0",
+    "description": "Use the signed-in owner's session and the configured origin for browser POST. Choose one path. Obtain a separate K04 write grant first. Display the entire change, including both intervals, time zone, account, target, evidence, rights, recipients, effects and cost. Send the unchanged preview with the explicit decision and its original time. Retry only the identical request. A stale decision requires a new review. Read the current H06 using the core currentApproval operation. Use this revalidated H06 directly. The original H03 is closed after delegation and fetching it again returns 409."
+  },
+  "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
+  "security": [{"session": []}, {"webSession": []}],
+  "components": {
+    "securitySchemes": {
+      "session": {"$ref": "../../core/openapi.json#/components/securitySchemes/session"},
+      "webSession": {"$ref": "../../core/openapi.json#/components/securitySchemes/webSession"}
+    },
+    "parameters": {
+      "task_id": {"name": "task_id", "in": "path", "required": true, "schema": {"$ref": "../../core/schema.json#/$defs/Id"}},
+      "step_id": {"name": "step_id", "in": "path", "required": true, "schema": {"$ref": "../../core/schema.json#/$defs/Id"}},
+      "proposal_id": {"name": "proposal_id", "in": "path", "required": true, "schema": {"$ref": "../../core/schema.json#/$defs/Id"}}
+    },
+    "responses": {
+      "Denied": {
+        "description": "403 scope denied, 404 unavailable, 409 stale decision, 422 invalid request.",
+        "content": {"application/json": {"schema": {"$ref": "../../core/schema.json#/$defs/Error"}}}
+      }
+    }
+  },
+  "paths": {
+    "/v1/tasks/{task_id}/steps/{step_id}/approval/preview": {
+      "post": {
+        "operationId": "previewApproval",
+        "description": "Inspect one existing Task step. No Action approval is recorded.",
+        "parameters": [{"$ref": "#/components/parameters/task_id"}, {"$ref": "#/components/parameters/step_id"}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "schema.json#/$defs/Preview"}}}},
+        "responses": {
+          "200": {"description": "Display these exact terms before collecting a decision.", "content": {"application/json": {"schema": {"$ref": "schema.json#/$defs/StepDisplay"}}}},
+          "default": {"$ref": "#/components/responses/Denied"}
+        }
+      }
+    },
+    "/v1/tasks/{task_id}/steps/{step_id}/approval": {
+      "post": {
+        "operationId": "approveChange",
+        "description": "Approve only the displayed operation and revision.",
+        "parameters": [{"$ref": "#/components/parameters/task_id"}, {"$ref": "#/components/parameters/step_id"}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "schema.json#/$defs/Approve"}}}},
+        "responses": {
+          "200": {"description": "Current Action approval. No external change has been dispatched.", "content": {"application/json": {"schema": {"$ref": "../../core/schema.json#/$defs/H06"}}}},
+          "default": {"$ref": "#/components/responses/Denied"}
+        }
+      }
+    },
+    "/v1/proposals/{proposal_id}/direct/preview": {
+      "post": {
+        "operationId": "previewInstruction",
+        "description": "Inspect a single private occurrence without delegating or approving it.",
+        "parameters": [{"$ref": "#/components/parameters/proposal_id"}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "schema.json#/$defs/Preview"}}}},
+        "responses": {
+          "200": {"description": "Display these exact terms before collecting a decision.", "content": {"application/json": {"schema": {"$ref": "schema.json#/$defs/DirectDisplay"}}}},
+          "default": {"$ref": "#/components/responses/Denied"}
+        }
+      }
+    },
+    "/v1/proposals/{proposal_id}/direct": {
+      "post": {
+        "operationId": "instructChange",
+        "description": "Delegate this exact change and record Action approval separately, in one transaction. No attendee notifications.",
+        "parameters": [{"$ref": "#/components/parameters/proposal_id"}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "schema.json#/$defs/Direct"}}}},
+        "responses": {
+          "200": {"description": "Current Action approval. No external change has been dispatched.", "content": {"application/json": {"schema": {"$ref": "../../core/schema.json#/$defs/H06"}}}},
+          "default": {"$ref": "#/components/responses/Denied"}
+        }
+      }
+    }
+  }
+}

@@ -180,6 +180,34 @@ def trace_outage():
           '3 durable pending traces recovered, 1 handler completion, 0 replays')
 
 
+def revoked_progress():
+    from tests.K01.checks import request
+    from tests.K03.examples import STEP
+    import psycopg
+
+    url = 'http://127.0.0.1:8000'
+    path = '/v1/tasks/%s/steps/%s' % STEP
+    denials = []
+    for suffix in ('', '/history'):
+        with psycopg.connect() as db:
+            db.execute('UPDATE fixture_access SET active = true, withdraw = false')
+        allowed = request(url, path + suffix, session='rotation-a', cookie='rotation-b')
+        assert allowed[0] == 200
+        for slot in ('grant', 'header', 'cookie'):
+            with psycopg.connect() as db:
+                db.execute('UPDATE fixture_access SET active = true, withdraw = slot = %s', (slot,))
+            result = request(url, path + suffix, session='rotation-a', cookie='rotation-b')
+            if result != (403, {'code': 'not_permitted'}):
+                denials.append((suffix, slot, result[0]))
+            if slot != 'grant':
+                # The other credential still authenticates the same device.
+                remaining = {'session': 'rotation-a'} if slot == 'cookie' else {
+                    'session': None, 'cookie': 'rotation-b'}
+                assert request(url, path + suffix, **remaining) == allowed
+    assert not denials, denials
+    print('6 withdrawals blocked at use, 6 same-transaction reads allowed')
+
+
 if __name__ == '__main__':
     missing_owner()
     from tests.K03.fixture import cluster, compose
@@ -187,4 +215,20 @@ if __name__ == '__main__':
         compose('run', '--rm', '-T', 'api', 'python', '-c',
                 'from tests.K03.negative import loss_and_isolation, terminal_restart, trace_outage; '
                 'loss_and_isolation(); terminal_restart(); trace_outage()')
+        import os
+        os.environ['HEARTS_EXTENSION'] = '/app/tests/K03/extensions'
+        compose('run', '--rm', '-T', 'migrate', 'python', '-c', '''
+import psycopg
+with psycopg.connect() as admin:
+    admin.execute("""
+        CREATE TABLE fixture_access (slot text PRIMARY KEY, active boolean, withdraw boolean);
+        INSERT INTO fixture_access(slot) VALUES ('grant'), ('header'), ('cookie');
+        GRANT SELECT, UPDATE ON fixture_access TO hearts_app;
+        CREATE POLICY checked_at_use ON step_state AS RESTRICTIVE FOR SELECT TO hearts_app
+            USING (current_setting('fixture.can_read', true) = 'yes');
+    """)
+''')
+        compose('up', '--detach', '--wait', '--wait-timeout', '20', 'api')
+        compose('exec', '-T', 'api', 'python', '-c',
+                'from tests.K03.negative import revoked_progress; revoked_progress()')
     print('precommit loss, scope isolation and stale assignments passed')
